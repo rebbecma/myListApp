@@ -1,1539 +1,1099 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
+<!doctype html>
+<html lang="en"><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Checklists</title>
-<link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1f1f23">
+<title>My Lists</title>
+<link rel="icon" href="icon.svg">
 <style>
-:root{
-  color-scheme:dark;
-  --bg:#1f1f23; --card:#2a2a30; --ink:#e6e6ec; --muted:#9a9aa6; --line:#3b3b44;
-  --accent:#b79cf0; --accent-ink:#1d1330; --done:#74747f; --danger:#e0766c; --bar:#3b3b44;
-}
-*{box-sizing:border-box}
-html,body{margin:0}
-body{
-  background:var(--bg); color:var(--ink);
-  font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  -webkit-text-size-adjust:100%;
-}
-#app{max-width:640px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
-#main{flex:1;padding:max(14px,env(safe-area-inset-top)) 14px 90px}
+:root{--bg:#1f1f23;--card:#2a2a30;--ink:#e6e6ec;--muted:#9a9aa6;--line:#3b3b44;--accent:#b79cf0;--accent-ink:#1d1330;--danger:#e0766c;--ok:#7fcf9a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{padding-bottom:env(safe-area-inset-bottom)}
+#app{max-width:720px;margin:0 auto;padding:0 14px 90px}
 button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer}
-.top{display:flex;align-items:center;gap:8px;margin:4px 0 12px}
-.top .btn.small{padding:4px 8px}
-.top h1{flex:1;margin:0;font-size:22px;line-height:1.2;min-width:0;overflow-wrap:break-word}
-.top input.title{flex:1;min-width:0;font-size:20px;font-weight:600}
-.btn{
-  border:1px solid var(--line);background:var(--card);border-radius:10px;
-  padding:9px 14px;min-height:40px;font-weight:500;
-}
-.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.btn.danger{color:var(--danger);border-color:var(--danger)}
-.btn.small{padding:4px 10px;min-height:32px;font-size:14px}
-.btn:disabled{opacity:.4;cursor:default}
-.link{background:none;border:0;color:var(--accent);padding:6px 4px;font-size:14px}
-.note{color:var(--muted);font-size:14px}
-.banner{
-  background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);
-  border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:14px;color:var(--muted)
-}
-input[type=text],textarea,select{
-  width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;
-  padding:9px 12px;min-height:40px
-}
-textarea{min-height:110px;resize:vertical}
-.cards{display:grid;gap:10px}
-.card{
-  display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);
-  border-radius:14px;padding:14px 16px
-}
-.card .name{font-weight:600;font-size:17px;overflow-wrap:anywhere}
-.card .meta{color:var(--muted);font-size:14px;margin-top:2px}
-.card.tpl{border-style:dashed}
-.bar{height:6px;background:var(--bar);border-radius:99px;overflow:hidden;margin-top:10px}
-.bar > i{display:block;height:100%;background:var(--accent);border-radius:99px}
-.sec{
-  margin:0;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)
-}
-.sechead{display:flex;align-items:center;justify-content:space-between;margin:24px 0 8px}
-.sechead.first{margin-top:6px}
-.empty{padding:6px 0 4px;display:grid;gap:10px;justify-items:start}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px;display:grid;gap:10px}
-.panel label{font-size:14px;color:var(--muted)}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 6px}
-.group{margin-top:16px}
-.ghead{display:flex;align-items:center;gap:6px;padding:4px 2px}
-.ghead .gname{
-  flex:1;min-width:0;background:none;border:0;text-align:left;padding:6px 2px;
-  font-weight:800;font-size:15px;text-transform:uppercase;letter-spacing:.03em;color:#9a6cf2;
-  overflow-wrap:anywhere
-}
-.ghead .cnt{font-size:13px;color:var(--muted)}
-.ghead input[type=text]{font-weight:800;color:#9a6cf2}
-ul{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-li{border-top:1px solid var(--line)}
-li:first-child{border-top:0}
-.row{display:flex;align-items:center;gap:12px;padding:10px 14px;min-height:50px;cursor:pointer}
-.row input{position:absolute;opacity:0;width:1px;height:1px}
-.box{
-  flex:none;width:26px;height:26px;border-radius:8px;border:2px solid var(--muted);
-  display:grid;place-items:center
-}
-.row input:checked + .box{background:var(--accent);border-color:var(--accent)}
-.row input:checked + .box::after{
-  content:"";width:6px;height:12px;border:solid var(--accent-ink);border-width:0 3px 3px 0;
-  transform:rotate(45deg) translate(-1px,-1px)
-}
-.row input:focus-visible + .box{outline:3px solid var(--accent);outline-offset:2px}
-.txt{flex:1;min-width:0;overflow-wrap:anywhere}
-.done .txt{color:var(--done);text-decoration:line-through}
-.erow{display:flex;align-items:center;gap:6px;padding:6px 8px}
-.ib{
-  flex:none;width:34px;height:34px;border-radius:8px;border:1px solid var(--line);
-  background:var(--card);display:grid;place-items:center;font-size:15px;padding:0
-}
-.ib:disabled{opacity:.3}
-.ib.del{color:var(--danger)}
-.ib.drag{touch-action:none;cursor:grab;color:var(--muted);font-size:20px;line-height:1}
-.ib.drag:active{cursor:grabbing}
-li.editing{background:#2f2f38;box-shadow:inset 3px 0 0 var(--accent)}
-.ghead.editing{background:#2f2f38;border-radius:10px;padding:6px}
-.ghead.editing input[type=text]{flex:1;min-width:0}
-li[data-iid] .row,.ghead .gname{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.dragging{opacity:.35}
-.chip.editing{outline:2px solid var(--accent);outline-offset:1px}
-.chip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-li.editing.dragging .etags{display:none}
-.ghost{position:fixed;z-index:20;pointer-events:none;background:var(--accent);color:var(--accent-ink);border-radius:10px;padding:10px 14px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.5);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-body.dragging-now{-webkit-user-select:none;user-select:none;overscroll-behavior:contain}
-.secdrag .group > ul,.secdrag .group > p{display:none}
-.footer{margin-top:22px;display:grid;gap:10px}
-.addrow{display:flex;gap:8px}
-#addbar{
-  position:sticky;bottom:0;display:flex;gap:8px;padding:10px 14px max(10px,env(safe-area-inset-bottom));
-  background:var(--bg);border-top:1px solid var(--line)
-}
-#addbar[hidden]{display:none}
-#addbar{flex-wrap:wrap}
-#addtags{flex-basis:100%;display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
-#addtags[hidden]{display:none}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px;align-items:center}
-.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:5px 13px;font-size:14px;min-height:34px}
-.chip.sm{padding:2px 11px;font-size:13px;min-height:30px}
-.chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
-.tag{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:0 8px}
-.etags{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 10px}
-.lblbox{display:grid;gap:8px}
-#adddets input{flex:1 1 0;min-width:0}
-#addbar.multi #addtext{flex:1 1 100%}
-.desc{margin:-4px 0 10px;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
-.dets{flex:none;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:10px;width:var(--w)}
-.dets > *{min-width:0;overflow-wrap:anywhere;color:var(--muted);font-size:14px;text-align:left}
-.dets > :last-child{text-align:right}
-.colhead{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:0 15px 0 52px;margin:6px 0 2px;color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.colhead .dets > *{font-size:12px}
-.etags input{flex:1 1 0;min-width:0}
-#addgroup{width:38%;min-width:0;flex:none}
-#addgroup[hidden]{display:none}
-#addtext{flex:1;min-width:0}
-#toast{
-  position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));
-  background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 14px;display:flex;gap:14px;
-  align-items:center;max-width:92vw;z-index:5;font-size:15px
-}
-#toast[hidden]{display:none}
-#toast button{background:none;border:0;color:var(--accent);font-weight:700;padding:0 2px}
-#toast button{color:#5a3aa0}
-@media print{
-  @page{margin:16mm 14mm}
-  :root{--bg:#fff;--card:#fff;--ink:#000;--muted:#555;--line:#bbb;--accent:#000;--accent-ink:#000;--done:#000}
-  body{background:#fff;color:#000;font-size:12.5pt}
-  #app{max-width:none;display:block;min-height:0}
-  #main{padding:0}
-  .top .btn,.top .ib,#addbar,#toast,.banner,.bar,.note,.actions,.chips,.footer,.cnt,.ghead .link,.tags,.etags{display:none!important}
-  .top{display:block;border-bottom:2px solid #000;margin:0 0 6px;padding-bottom:6px}
-  .top h1{font-size:23pt}
-  .desc{margin:0 0 6px;font-size:10.5pt}
-  .colhead{margin:8px 0 0;padding:0 4px 0 28px;font-size:8.5pt}
-  .colhead .dets > *{font-size:8.5pt}
-  .group{break-inside:avoid;margin:0}
-  .ghead{margin:16px 0 4px;padding:0 0 3px;border-bottom:1px solid #999;break-after:avoid}
-  .gname{padding:0;border:0;background:none;font-size:9.5pt;font-weight:700;text-transform:uppercase;letter-spacing:.02em;color:#555}
-  ul{border:0;border-radius:0;background:none;overflow:visible}
-  li{border:0}
-  .row{padding:3px 4px;min-height:0;gap:10px}
-  .box{width:14px;height:14px;border:1.5px solid #222;border-radius:2px;background:none}
-  .row input:checked + .box{background:none;border-color:#222}
-  .row input:checked + .box::after{width:4px;height:9px;border:solid #000;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-.5px,-1px)}
-  .done .txt{color:#000;text-decoration:none}
-  .dets > *{color:#555;font-size:11pt}
-}
+button{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button.danger{color:var(--danger);border-color:var(--danger)}
+button.ghost{background:none;border-color:transparent}
+button:disabled{opacity:.45}
+input,select,textarea{background:#18181c;border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+textarea{min-height:90px;resize:vertical}
+label.f{display:block;margin:12px 0 4px;color:var(--muted);font-size:13px}
+.top{display:flex;align-items:center;gap:8px;position:sticky;top:0;background:var(--bg);padding:12px 0 8px;z-index:5}
+.top h1{flex:1;font-size:22px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs{display:flex;background:var(--card);border-radius:12px;padding:3px;margin:6px 0 12px}
+.tabs button{flex:1;border:0;background:none;border-radius:9px}
+.tabs button.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:0 0 auto}.row>.grow{flex:1}
+.banner{background:#3a2f24;border:1px solid #6b5436;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px}
+.banner.err{background:#3a2424;border-color:#6b3636}
+.lcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0;user-select:none;-webkit-user-select:none}
+.lcard .t{font-weight:600;font-size:17px}.lcard .m{color:var(--muted);font-size:13px}.lcard .d{color:var(--muted);font-size:14px;margin-top:2px}
+.pill{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:99px;padding:1px 8px;color:var(--muted);margin-right:6px}
+.hint{color:var(--muted);font-size:13px;text-align:center;margin:14px 0}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px;align-items:center}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:4px 11px;font-size:14px}
+.chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.chip.tag.on{background:#4a3d70;color:var(--ink);border-color:var(--accent)}
+.sec{margin:14px 0 4px;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.04em;user-select:none;-webkit-user-select:none}
+.sec .n{flex:1}.sec .cnt{font-size:12px}
+.item{display:flex;align-items:flex-start;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0;user-select:none;-webkit-user-select:none}
+.item .body{flex:1;min-width:0}.item .nm{overflow-wrap:anywhere}
+.item.done .nm{text-decoration:line-through;color:var(--muted)}
+.item .sub{color:var(--muted);font-size:13px;margin-top:2px;overflow-wrap:anywhere}
+.item .sub .late{color:var(--danger)}
+.tg{display:inline-block;font-size:12px;background:#38334a;border-radius:99px;padding:0 8px;margin:3px 4px 0 0;color:#cbbdf0}
+.chk{width:24px;height:24px;border:2px solid var(--muted);border-radius:7px;flex:none;background:none;padding:0;display:grid;place-items:center;margin-top:1px}
+.chk.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.num{width:26px;color:var(--muted);text-align:right;flex:none}
+.stars{display:flex;gap:2px;margin-top:3px}.stars button{border:0;background:none;padding:0 2px;font-size:22px;line-height:1;color:var(--line)}.stars button.on{color:var(--accent)}
+.handle{width:30px;text-align:center;color:var(--muted);touch-action:none;cursor:grab;flex:none;font-size:20px}
+.sel{width:22px;height:22px;flex:none}
+.ghost-el{position:fixed;pointer-events:none;opacity:.85;z-index:50;box-shadow:0 8px 24px #0008}
+.dropline{height:3px;background:var(--accent);border-radius:3px;margin:-2px 0}
+.addrow{display:flex;gap:8px;margin:8px 0}
+.fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));border-radius:99px;padding:12px 18px;box-shadow:0 6px 18px #0009;z-index:6}
+#sheetRoot .back{position:fixed;inset:0;background:#000a;z-index:20;display:flex;align-items:flex-end;justify-content:center}
+#sheetRoot .sheet{background:var(--bg);border:1px solid var(--line);border-radius:18px 18px 0 0;width:100%;max-width:720px;max-height:88vh;overflow:auto;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+#sheetRoot .sheet h2{margin:0 0 6px;font-size:19px}
+.menu button{display:block;width:100%;text-align:left;margin:6px 0}
+.chiprow{display:flex;flex-wrap:wrap;gap:6px}
+.err-t{color:var(--danger);font-size:14px;margin-top:8px;min-height:18px}
+.kv{display:flex;gap:8px;align-items:center;margin:6px 0}.kv code{flex:1;overflow-wrap:anywhere;background:#18181c;padding:6px 8px;border-radius:8px;font-size:13px}
+#toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000d;border:1px solid var(--line);border-radius:12px;padding:8px 14px;z-index:40;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+.welcome{text-align:center;padding-top:14vh}.welcome h1{font-size:30px}.welcome p{color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media print{body{background:#fff;color:#000}.top,.filters,.addrow,.fab,.handle,.sel,.hint,.banner,.sec .more{display:none!important}.item,.lcard{background:none;border:0;border-bottom:1px solid #ccc;border-radius:0;color:#000}.item .sub,.sec{color:#444}.chk{border-color:#000}.chk.on{background:#fff;color:#000}.tg{background:none;border:1px solid #888;color:#000}#app{max-width:none}}
+
 </style>
-</head>
-<body>
-<div id="app">
-  <main id="main"></main>
-  <form id="addbar" hidden>
-    <div id="addtags" hidden></div>
-    <select id="addgroup" aria-label="Section" hidden></select>
-    <input id="addtext" type="text" placeholder="Add an item" autocomplete="off" enterkeyhint="done" aria-label="New item">
-    <span id="adddets" style="display:contents"></span>
-    <button class="btn primary" type="submit">Add</button>
-  </form>
-</div>
-<div id="toast" hidden role="status"></div>
-
-<script>
-(function(){
-'use strict';
-
-/* ---------- tiny helpers ---------- */
-const $ = s => document.querySelector(s);
-function h(tag, attrs, ...kids){
-  const e = document.createElement(tag);
-  if (attrs) for (const k in attrs){
-    const v = attrs[k];
-    if (v == null || v === false) continue;
-    if (k === 'class') e.className = v;
-    else if (k.slice(0,2) === 'on') e.addEventListener(k.slice(2), v);
-    else if (k === 'value') e.value = v;
-    else if (v === true) e.setAttribute(k, '');
-    else e.setAttribute(k, v);
-  }
-  for (const c of kids.flat()){
-    if (c == null || c === false) continue;
-    e.append(c);
-  }
-  return e;
-}
-const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3);
-
-/* ---------- state ---------- */
-const ui = {
-  edit:false, editItem:null, editGroup:null, editLabel:null, addMenu:null, collapsed:new Set(), confirm:null, confirmT:null,
-  newOpen:false, newTplOpen:false, newTpl:null, keepNew:false,
-  exportText:null, lastGroup:{}, printing:false, filter:new Set(), addLabels:new Set(),
-  storageOpen:false, importOpen:false, importText:'', bkText:null, pendingFolder:null
+</head><body>
+<div id="app"></div><div id="sheetRoot"></div><div id="toast"></div>
+<script type="module">
+const MOD_MODEL = (() => {
+// Data model for My List App, following Data Schema v0.5.
+const SCHEMA_VERSION = 1;
+const LIST_TYPES = {
+  task:        { label: 'Task list',    maxFields: 8, hasCheck: true },
+  checklist:   { label: 'Checklist',    maxFields: 3, hasCheck: true },
+  rating:      { label: 'Rating list',  maxFields: 3, hasCheck: false },
+  dateTracker: { label: 'Date tracker', maxFields: 3, hasCheck: false },
+  ordered:     { label: 'Ordered list', maxFields: 9, hasCheck: false },
 };
-let mode = 'loading';            // loading | cloud | local
-let col = null, loaded = false, slow = false, slowT = null, errMsg = '';
-const lists = new Map();         // docId -> list (templates have tpl:true)
-const dirty = new Map();         // docId -> {busy, again}
-const LOCAL_KEY = 'checklists.v1';
+const LIMITS = { categories: 100, items: 1000, tags: 100, fields: 100, name: 50, desc: 1000, tag: 15, fieldName: 50, text: 1000 };
+const ID_SPEC = { c: [2, LIMITS.categories], i: [3, LIMITS.items], t: [2, LIMITS.tags], f: [2, LIMITS.fields] };
+const FIELD_TYPES = ['string', 'enum', 'integer', 'float', 'boolean', 'dateTime'];
 
-/* ---------- data shape ---------- */
-function normalize(id, d){
-  const groups = Array.isArray(d.groups) ? d.groups : [];
-  return {
-    id,
-    name: String(d.name || 'Untitled'),
-    pos: Number(d.pos) || 0,
-    tpl: !!d.tpl,
-    desc: String(d.desc || ''),
-    main: String(d.main || ''),
-    cols: (Array.isArray(d.cols) ? d.cols : d.col ? [d.col] : []).map(String).slice(0, MAXX),
-    labels: (Array.isArray(d.labels) ? d.labels : []).map(String),
-    groups: groups.map(g => ({
-      id: String(g.id || uid()),
-      name: String(g.name || ''),
-      items: (Array.isArray(g.items) ? g.items : []).map(it => ({
-        id: String(it.id || uid()), t: String(it.t || ''), d: !!it.d,
-        x: (Array.isArray(it.x) ? it.x : it.x ? [it.x] : []).map(String),
-        l: (Array.isArray(it.l) ? it.l : []).map(String)
-      }))
-    }))
-  };
-}
-const MAXX = 2;   // extra columns beside the item itself
-const toDoc = l => ({ name:l.name, pos:l.pos, tpl:!!l.tpl, desc:l.desc || '', main:l.main || '', cols:l.cols || [], labels:l.labels || [], groups:l.groups });
-const usesDet = l => l.cols.length > 0;
-const xVal = (it, i) => (it.x && it.x[i]) || '';
-const cleanLabel = v => String(v).replace(/[#,\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
-const encLabel = n => n.replace(/\s+/g, '_');
-const stats = l => {
-  let total = 0, done = 0;
-  l.groups.forEach(g => g.items.forEach(i => { total++; if (i.d) done++; }));
-  return { total, done };
-};
-const sortedLists = () => [...lists.values()].sort((a, b) => (a.pos - b.pos) || a.name.localeCompare(b.name));
-const realLists = () => sortedLists().filter(x => !x.tpl);
-const templates = () => sortedLists().filter(x => x.tpl);
+const nowIso = () => new Date().toISOString();
+const chars = s => [...String(s)].length;   // Unicode characters, not bytes
+const clip = (s, n) => [...String(s)].slice(0, n).join('');
 
-/* ---------- storage ---------- */
-function loadLocal(){
-  try{
-    const arr = JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]');
-    arr.forEach(x => lists.set(x.id, normalize(x.id, x)));
-  }catch(e){}
+function uuid() {
+  if (globalThis.crypto && crypto.randomUUID) return crypto.randomUUID();
+  const h = [...Array(16)].map(() => Math.floor(Math.random() * 256));
+  h[6] = (h[6] & 15) | 64; h[8] = (h[8] & 63) | 128;
+  const x = h.map(b => b.toString(16).padStart(2, '0')).join('');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
 }
-function saveLocal(){
-  try{ localStorage.setItem(LOCAL_KEY, JSON.stringify([...lists.values()])); }catch(e){}
+function slug(name) {
+  const s = String(name).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  return s || 'list';
 }
-function persist(id){
-  if (mode === 'local'){ saveLocal(); scheduleFileWrite(id); return; }
-  if (mode !== 'cloud') return;
-  let st = dirty.get(id);
-  if (!st){ st = { busy:false, again:false }; dirty.set(id, st); }
-  if (st.busy){ st.again = true; return; }
-  pump(id);
-}
-async function pump(id){
-  const st = dirty.get(id);
-  st.busy = true;
-  try{
-    do{
-      st.again = false;
-      const l = lists.get(id);
-      if (l) await col.doc(id).set(toDoc(l)); else await col.doc(id).delete();
-    } while (st.again);
-  }catch(e){
-    toast('Could not save that change. Check your connection.');
-  }
-  dirty.delete(id);
-}
-function subscribe(){
-  slowT = setTimeout(() => { if (!loaded){ slow = true; render(); } }, 10000);
-  col.onSnapshot(snap => {
-    loaded = true; slow = false; errMsg = ''; clearTimeout(slowT);
-    const seen = new Set();
-    snap.docs.forEach(d => {
-      if (d.id.indexOf('list-') !== 0) return;
-      seen.add(d.id);
-      if (dirty.has(d.id)) return;
-      const data = d.data();
-      if (data) lists.set(d.id, normalize(d.id, data));
-    });
-    [...lists.keys()].forEach(k => { if (!seen.has(k) && !dirty.has(k)) lists.delete(k); });
-    softRender();
-  }, e => {
-    errMsg = 'Lost the connection to your saved lists. Reopen the page to retry.';
-    render();
-  });
-}
+const fileNameFor = doc => `${slug(doc.name)}-${doc.id.slice(0, 8)}.json`;
 
-/* ---------- mutations ---------- */
-function mutate(id, fn, opts){
-  opts = opts || {};
-  const l = lists.get(id); if (!l) return;
-  const before = opts.undo ? JSON.stringify(l) : null;
-  fn(l);
-  persist(id);
-  if (opts.undo){
-    toast(opts.undo, () => { lists.set(id, normalize(id, JSON.parse(before))); persist(id); render(); });
-  }
-  if (!opts.quiet) render();
+// ---- ids: lowest unused number, reused after deletion ----
+function lowestFreeId(prefix, used) {
+  const [width, max] = ID_SPEC[prefix];
+  const set = new Set(used);
+  for (let n = 0; n < max; n++) { const id = prefix + String(n).padStart(width, '0'); if (!set.has(id)) return id; }
+  return null;
 }
-function findGroup(l, gid){ return l.groups.find(g => g.id === gid); }
-function findItem(g, iid){ return g && g.items.find(i => i.id === iid); }
-function swap(arr, i, j){ if (j < 0 || j >= arr.length) return; const t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
-function makeGroup(name, items){
-  return { id:uid(), name, items:(items || []).map(t => { const p = String(t).split(' | '); return { id:uid(), t:p[0].trim(), d:false, x:p.slice(1, 1 + MAXX).map(v => v.trim()), l:[] }; }) };
-}
-function cloneGroups(src){
-  return src.groups.map(g => ({ id:uid(), name:g.name, items:g.items.map(i => ({ id:uid(), t:i.t, d:false, x:(i.x || []).slice(), l:(i.l || []).slice() })) }));
-}
-function addList(name, groups, isTpl, labels, extra){
-  const id = 'list-' + uid();
-  const pos = Math.max(0, ...[...lists.values()].map(x => x.pos)) + 1;
-  lists.set(id, { id, name, pos, tpl:!!isTpl, desc:(extra && extra.desc) || '', main:(extra && extra.main) || '', cols:((extra && extra.cols) || []).slice(0, MAXX), labels:(labels || []).slice(), groups });
-  persist(id);
+const allItems = doc => doc.categories.flatMap(c => c.items);
+const usedIds = (doc, prefix) => ({
+  c: () => doc.categories.map(c => c.id), i: () => allItems(doc).map(i => i.id),
+  t: () => doc.tags.map(t => t.id), f: () => doc.fields.map(f => f.id),
+}[prefix]());
+class LimitError extends Error {}
+function nextId(doc, prefix, what) {
+  const id = lowestFreeId(prefix, usedIds(doc, prefix));
+  if (!id) throw new LimitError(`This list already has the most ${what} it can hold.`);
   return id;
 }
-function parseItems(text){
-  const groups = []; let cur = null;
-  text.split(/\r?\n/).forEach(raw => {
-    const line = raw.trim().replace(/^(?:[-*•]\s+|\[[ xX]?\]\s*)+/, '').trim();
-    if (!line) return;
-    if (line.slice(-1) === ':'){
-      cur = makeGroup(line.slice(0, -1).trim(), []); groups.push(cur);
-    } else {
-      if (!cur){ cur = makeGroup('', []); groups.push(cur); }
-      cur.items.push({ id:uid(), t:line, d:false });
+const touch = doc => { doc.modifiedAt = nowIso(); return doc; };
+
+// ---- creation ----
+function createList({ listType, name, description = '', kind = 'list' }) {
+  if (!LIST_TYPES[listType]) throw new Error('Unknown list type');
+  name = String(name || '').trim();
+  if (!name) throw new Error('A list needs a name.');
+  if (chars(name) > LIMITS.name) throw new Error(`Names can be up to ${LIMITS.name} characters.`);
+  const t = nowIso();
+  const settings = listType === 'rating' ? { view: 'byCategory', sort: 'ratingDesc' }
+    : listType === 'dateTracker' ? { sortDirection: 'newestFirst' } : {};
+  return { schemaVersion: SCHEMA_VERSION, id: uuid(), kind, listType, name, description: clip(description, LIMITS.desc),
+    createdAt: t, modifiedAt: t, settings, tags: [], fields: [], categories: [] };
+}
+
+function itemDefaults(doc) {
+  const t = nowIso(); const base = { createdAt: t, modifiedAt: t, tagIds: [], values: {} };
+  switch (doc.listType) {
+    case 'task': return { ...base, isChecked: false, completedAt: null, dueAt: null, duration: null };
+    case 'checklist': return { ...base, isChecked: false };
+    case 'rating': return { ...base, rating: null };
+    case 'dateTracker': return { ...base, date: null };
+    default: return base;
+  }
+}
+
+// ---- categories ----
+function findCategory(doc, id) { return doc.categories.find(c => c.id === id); }
+function findItem(doc, id) {
+  for (const c of doc.categories) { const i = c.items.findIndex(x => x.id === id); if (i >= 0) return { cat: c, index: i, item: c.items[i] }; }
+  return null;
+}
+function uncategorized(doc, create = false) {
+  let c = doc.categories.find(c => c.name === null);
+  if (!c && create) { c = { id: nextId(doc, 'c', 'sections'), name: null, items: [] }; doc.categories.push(c); }
+  return c;
+}
+function cleanName(s, max, label) {
+  s = String(s ?? '').trim();
+  if (!s) throw new Error(`${label} can't be empty.`);
+  if (chars(s) > max) throw new Error(`${label} can be up to ${max} characters.`);
+  return s;
+}
+function addCategory(doc, name) {
+  name = cleanName(name, LIMITS.name, 'A section name');
+  const c = { id: nextId(doc, 'c', 'sections'), name, items: [] };
+  const un = doc.categories.findIndex(x => x.name === null);
+  if (un >= 0) doc.categories.splice(un, 0, c); else doc.categories.push(c);   // keep the -- bucket last
+  touch(doc); return c;
+}
+function renameCategory(doc, id, name) { findCategory(doc, id).name = cleanName(name, LIMITS.name, 'A section name'); touch(doc); }
+function deleteCategory(doc, id) { doc.categories = doc.categories.filter(c => c.id !== id); touch(doc); }
+function moveCategory(doc, id, toIndex) {
+  const from = doc.categories.findIndex(c => c.id === id); if (from < 0) return;
+  const [c] = doc.categories.splice(from, 1); doc.categories.splice(Math.max(0, Math.min(toIndex, doc.categories.length)), 0, c); touch(doc);
+}
+
+// ---- items ----
+function addItem(doc, name, categoryId = null) {
+  name = cleanName(name, LIMITS.text, 'An item name');
+  const id = nextId(doc, 'i', 'items');
+  const cat = categoryId ? findCategory(doc, categoryId) : uncategorized(doc, true);
+  const item = { id, name, ...itemDefaults(doc) };
+  cat.items.push(item); touch(doc); return item;
+}
+function deleteItem(doc, id) { const f = findItem(doc, id); if (f) { f.cat.items.splice(f.index, 1); touch(doc); } }
+function moveItem(doc, id, toCategoryId, toIndex) {
+  const f = findItem(doc, id); if (!f) return;
+  f.cat.items.splice(f.index, 1);
+  const dest = findCategory(doc, toCategoryId);
+  dest.items.splice(Math.max(0, Math.min(toIndex, dest.items.length)), 0, f.item); touch(doc);
+}
+function setItemName(doc, id, name) { const it = findItem(doc, id).item; it.name = cleanName(name, LIMITS.text, 'An item name'); it.modifiedAt = nowIso(); touch(doc); }
+function toggleItemTag(doc, id, tagId, on) {
+  const it = findItem(doc, id).item; const has = it.tagIds.includes(tagId);
+  if (on && !has) it.tagIds.push(tagId); if (!on && has) it.tagIds = it.tagIds.filter(t => t !== tagId);
+  it.modifiedAt = nowIso(); touch(doc);
+}
+function setChecked(doc, id, on) {
+  const it = findItem(doc, id).item; it.isChecked = !!on;
+  if (doc.listType === 'task') it.completedAt = on ? nowIso() : null;
+  it.modifiedAt = nowIso(); touch(doc);
+}
+function setRating(doc, id, r) {
+  const it = findItem(doc, id).item;
+  it.rating = (r === null || r === undefined) ? null : Math.max(1, Math.min(5, Math.round(r)));
+  it.modifiedAt = nowIso(); touch(doc);
+}
+function setItemProp(doc, id, key, value) { const it = findItem(doc, id).item; it[key] = value; it.modifiedAt = nowIso(); touch(doc); }
+function resetAllChecked(doc) { allItems(doc).forEach(i => { if (i.isChecked) { i.isChecked = false; if ('completedAt' in i) i.completedAt = null; } }); touch(doc); }
+function deleteAllChecked(doc) { doc.categories.forEach(c => { c.items = c.items.filter(i => !i.isChecked); }); touch(doc); }
+
+// ---- tags ----
+function addTag(doc, name) {
+  name = cleanName(name, LIMITS.tag, 'A tag');
+  if (doc.tags.some(t => t.name.toLowerCase() === name.toLowerCase())) throw new Error('That tag already exists.');
+  const t = { id: nextId(doc, 't', 'tags'), name }; doc.tags.push(t); touch(doc); return t;
+}
+function renameTag(doc, id, name) {
+  name = cleanName(name, LIMITS.tag, 'A tag');
+  if (doc.tags.some(t => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) throw new Error('That tag already exists.');
+  doc.tags.find(t => t.id === id).name = name; touch(doc);
+}
+function deleteTag(doc, id) { doc.tags = doc.tags.filter(t => t.id !== id); allItems(doc).forEach(i => { i.tagIds = i.tagIds.filter(t => t !== id); }); touch(doc); }
+
+// ---- custom fields ----
+function defaultValidation(type) {
+  return { string: { multiline: false, maxLength: 1000 }, enum: { options: [] }, integer: {}, float: { decimals: 2 },
+    boolean: { display: 'checkbox' }, dateTime: { interval: 'minute' } }[type];
+}
+function addField(doc, name, type, validation) {
+  if (!FIELD_TYPES.includes(type)) throw new Error('Unknown field type');
+  if (doc.fields.length >= LIST_TYPES[doc.listType].maxFields) throw new LimitError(`${LIST_TYPES[doc.listType].label}s can have up to ${LIST_TYPES[doc.listType].maxFields} custom fields.`);
+  const f = { id: nextId(doc, 'f', 'fields'), name: cleanName(name, LIMITS.fieldName, 'A field name'), type, validation: { ...defaultValidation(type), ...(validation || {}) } };
+  doc.fields.push(f); touch(doc); return f;
+}
+function updateField(doc, id, patch) {
+  const f = doc.fields.find(f => f.id === id);
+  if (patch.name !== undefined) f.name = cleanName(patch.name, LIMITS.fieldName, 'A field name');
+  if (patch.validation) f.validation = { ...f.validation, ...patch.validation };
+  touch(doc);
+}
+function deleteField(doc, id) { doc.fields = doc.fields.filter(f => f.id !== id); allItems(doc).forEach(i => { delete i.values[id]; }); touch(doc); }
+function moveField(doc, id, toIndex) {
+  const from = doc.fields.findIndex(f => f.id === id); if (from < 0) return;
+  const [f] = doc.fields.splice(from, 1); doc.fields.splice(Math.max(0, Math.min(toIndex, doc.fields.length)), 0, f); touch(doc);
+}
+
+// Validate and coerce a user-entered value for a field. Returns {ok, value|error}. Empty clears the value.
+function coerceValue(field, raw) {
+  const v = field.validation || {};
+  if (raw === '' || raw === null || raw === undefined) return { ok: true, value: undefined };
+  switch (field.type) {
+    case 'string': { const s = String(raw); const max = Math.min(v.maxLength || LIMITS.text, LIMITS.text);
+      return chars(s) > max ? { ok: false, error: `${field.name} can be up to ${max} characters.` } : { ok: true, value: s }; }
+    case 'enum': return (v.options || []).includes(raw) ? { ok: true, value: raw } : { ok: false, error: `${field.name} must be one of the listed options.` };
+    case 'integer': { const n = Number(raw);
+      if (!Number.isInteger(n)) return { ok: false, error: `${field.name} must be a whole number.` };
+      if (v.min != null && n < v.min) return { ok: false, error: `${field.name} must be at least ${v.min}.` };
+      if (v.max != null && n > v.max) return { ok: false, error: `${field.name} must be at most ${v.max}.` };
+      return { ok: true, value: n }; }
+    case 'float': { let n = Number(raw);
+      if (!Number.isFinite(n)) return { ok: false, error: `${field.name} must be a number.` };
+      const d = Math.max(1, Math.min(6, v.decimals ?? 2)); n = Number(n.toFixed(d));
+      if (v.min != null && n < v.min) return { ok: false, error: `${field.name} must be at least ${v.min}.` };
+      if (v.max != null && n > v.max) return { ok: false, error: `${field.name} must be at most ${v.max}.` };
+      return { ok: true, value: n }; }
+    case 'boolean': return { ok: true, value: raw === true || raw === 'true' };
+    case 'dateTime': { const s = String(raw);
+      if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/.test(s)) return { ok: false, error: `${field.name} must be a date and time.` };
+      if (v.min && s < v.min) return { ok: false, error: `${field.name} is before the earliest allowed.` };
+      if (v.max && s > v.max) return { ok: false, error: `${field.name} is after the latest allowed.` };
+      return { ok: true, value: s }; }
+  }
+  return { ok: false, error: 'Unknown field type' };
+}
+function setFieldValue(doc, itemId, fieldId, raw) {
+  const field = doc.fields.find(f => f.id === fieldId); const it = findItem(doc, itemId).item;
+  const r = coerceValue(field, raw); if (!r.ok) return r;
+  if (r.value === undefined) delete it.values[fieldId]; else it.values[fieldId] = r.value;
+  it.modifiedAt = nowIso(); touch(doc); return r;
+}
+
+// ---- date helpers (dates the user sees are local ISO strings with no offset) ----
+const pad = n => String(n).padStart(2, '0');
+const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const localDateTime = (d = new Date()) => `${localDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// Due At: date only means the end of that day (23:59); returns a local Date for comparisons.
+function dueAtDate(s) {
+  if (!s) return null;
+  if (s.length === 10) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 23, 59, 59, 999); }
+  const [dp, tp] = s.split('T'); const [y, m, d] = dp.split('-').map(Number); const [hh, mm, ss] = tp.split(':').map(Number);
+  return new Date(y, m - 1, d, hh, mm, ss || 0, 0);
+}
+const dateTrackerStored = s => (s && s.length === 16 ? s + ':00' : s);   // always store seconds
+
+// ---- validation of a whole file (import / open) ----
+const RE = { c: /^c\d{2}$/, i: /^i\d{3}$/, t: /^t\d{2}$/, f: /^f\d{2}$/ };
+function validateDoc(d) {
+  const errs = []; const bad = m => errs.push(m);
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return ['This is not a list file.'];
+  if (!Number.isInteger(d.schemaVersion)) bad('Missing schemaVersion.');
+  if (!/^[0-9a-f-]{36}$/i.test(d.id || '')) bad('The id is not a valid UUID.');
+  if (!['list', 'template'].includes(d.kind)) bad('kind must be "list" or "template".');
+  if (!LIST_TYPES[d.listType]) bad(`Unknown listType "${d.listType}".`);
+  if (typeof d.name !== 'string' || !d.name || chars(d.name) > LIMITS.name) bad('The name must be 1 to 50 characters.');
+  if (d.description != null && chars(d.description) > LIMITS.desc) bad('The description is longer than 1,000 characters.');
+  for (const k of ['tags', 'fields', 'categories']) if (!Array.isArray(d[k])) bad(`${k} must be an array.`);
+  if (errs.length) return errs;
+  const seen = (arr, re, label) => { const s = new Set(); for (const x of arr) { if (!re.test(x.id || '')) bad(`Bad ${label} id "${x.id}".`); else if (s.has(x.id)) bad(`Duplicate ${label} id "${x.id}".`); s.add(x.id); } return s; };
+  const tagIds = seen(d.tags, RE.t, 'tag'); const fieldIds = seen(d.fields, RE.f, 'field'); seen(d.categories, RE.c, 'section');
+  if (d.tags.length > LIMITS.tags) bad('Too many tags.');
+  d.tags.forEach(t => { if (!t.name || chars(t.name) > LIMITS.tag) bad(`Tag "${t.name}" must be 1 to 15 characters.`); });
+  if (d.fields.length > LIST_TYPES[d.listType].maxFields) bad(`Too many custom fields for a ${LIST_TYPES[d.listType].label.toLowerCase()}.`);
+  d.fields.forEach(f => { if (!FIELD_TYPES.includes(f.type)) bad(`Field "${f.name}" has an unknown type.`); if (!f.name || chars(f.name) > LIMITS.fieldName) bad('A field name must be 1 to 50 characters.'); });
+  if (d.categories.length > LIMITS.categories) bad('Too many sections.');
+  if (d.categories.filter(c => c.name === null).length > 1) bad('Only one uncategorized section is allowed.');
+  const itemSeen = new Set(); let count = 0;
+  for (const c of d.categories) {
+    if (c.name !== null && (typeof c.name !== 'string' || !c.name || chars(c.name) > LIMITS.name)) bad('A section name must be 1 to 50 characters.');
+    if (!Array.isArray(c.items)) { bad(`Section ${c.id} has no items array.`); continue; }
+    for (const it of c.items) {
+      count++; if (!RE.i.test(it.id || '')) bad(`Bad item id "${it.id}".`); else if (itemSeen.has(it.id)) bad(`Duplicate item id "${it.id}".`); itemSeen.add(it.id);
+      if (typeof it.name !== 'string' || !it.name) bad(`Item ${it.id} needs a name.`);
+      (it.tagIds || []).forEach(t => { if (!tagIds.has(t)) bad(`Item ${it.id} uses unknown tag ${t}.`); });
+      Object.keys(it.values || {}).forEach(k => { if (!fieldIds.has(k)) bad(`Item ${it.id} has a value for unknown field ${k}.`); });
+      if (d.listType === 'rating' && it.rating != null && !(Number.isInteger(it.rating) && it.rating >= 1 && it.rating <= 5)) bad(`Item ${it.id} has an invalid rating.`);
     }
-  });
-  return groups.length ? groups : [makeGroup('', [])];
-}
-function dateLabel(){
-  try{ return new Date().toLocaleDateString(undefined, { month:'short', day:'numeric' }); }
-  catch(e){ return ''; }
+  }
+  if (count > LIMITS.items) bad('Too many items (limit 1,000).');
+  return errs.slice(0, 8);
 }
 
-function useTemplate(t){
-  ui.newOpen = true; ui.newTpl = t.id; ui.keepNew = true;
-  go('');
+// ---- migration: map of version step functions; unknown keys are left untouched ----
+const MIGRATIONS = {};   // e.g. 1: doc => { ...; doc.schemaVersion = 2; }
+function migrate(doc) {
+  if (doc.schemaVersion > SCHEMA_VERSION) return { doc, readOnly: true, migrated: false };
+  let migrated = false;
+  while (doc.schemaVersion < SCHEMA_VERSION) { const fn = MIGRATIONS[doc.schemaVersion]; if (!fn) break; fn(doc); migrated = true; }
+  // normalize missing optional keys without discarding anything else
+  doc.settings ||= {}; doc.description ??= '';
+  doc.categories.forEach(c => c.items.forEach(i => { i.tagIds ||= []; i.values ||= {}; if (doc.listType === 'rating' && i.rating === undefined) i.rating = null; }));
+  return { doc, readOnly: false, migrated };
 }
 
-/* ---------- markdown: all lists in one file ---------- */
-const mdJoin = out => out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
-function xMd(i, l){
-  const v = (l.cols || []).map((c, k) => xVal(i, k));
-  while (v.length && !v[v.length - 1]) v.pop();
-  return v.map(q => ' | ' + q).join('');
-}
-function docMd(l){
-  const out = ['# ' + l.name];
-  if (l.desc) out.push('> ' + l.desc.replace(/\s*\n\s*/g, ' '));
-  if (l.main) out.push('item: ' + l.main);
-  if (l.cols && l.cols.length) out.push('columns: ' + l.cols.join(', '));
-  if (l.labels && l.labels.length) out.push('labels: ' + l.labels.join(', '));
-  out.push('');
-  l.groups.forEach((g, gi) => {
-    const nm = g.name || (gi ? 'Section ' + (gi + 1) : '');
-    if (nm) out.push('## ' + nm);
-    g.items.forEach(i => out.push('- [' + (i.d ? 'x' : ' ') + '] ' + i.t + xMd(i, l) + (i.l && i.l.length ? ' ' + i.l.map(x => '#' + encLabel(x)).join(' ') : '')));
-    out.push('');
+// Copy a template into a new list: fresh id and timestamps; optionally clear checks, ratings and dates.
+function listFromTemplate(tpl, { clearState = false, name } = {}) {
+  const d = JSON.parse(JSON.stringify(tpl)); const t = nowIso();
+  d.id = uuid(); d.kind = 'list'; d.createdAt = t; d.modifiedAt = t; if (name) d.name = name;
+  if (clearState) allItems(d).forEach(i => {
+    if ('isChecked' in i) i.isChecked = false; if ('completedAt' in i) i.completedAt = null;
+    if ('rating' in i) i.rating = null; if ('dueAt' in i) i.dueAt = null; if ('date' in i) i.date = null;
   });
-  return out;
+  return d;
 }
-function serializeAll(tpl){
-  const out = [];
-  (tpl ? templates() : realLists()).forEach(l => out.push(...docMd(l)));
-  return mdJoin(out);
+
+return {SCHEMA_VERSION,LIST_TYPES,LIMITS,FIELD_TYPES,nowIso,chars,clip,uuid,slug,fileNameFor,lowestFreeId,allItems,usedIds,LimitError,createList,itemDefaults,findCategory,findItem,uncategorized,addCategory,renameCategory,deleteCategory,moveCategory,addItem,deleteItem,moveItem,setItemName,toggleItemTag,setChecked,setRating,setItemProp,resetAllChecked,deleteAllChecked,addTag,renameTag,deleteTag,defaultValidation,addField,updateField,deleteField,moveField,coerceValue,setFieldValue,localDate,localDateTime,dueAtDate,dateTrackerStored,validateDoc,migrate,listFromTemplate};
+})();
+const MOD_FILTERS = (() => {
+// Filters and view sorting. Every selected filter must match (AND), per the vision doc.
+const { dueAtDate, allItems } = MOD_MODEL;
+const emptyFilter = doc => ({ status: doc.listType === 'task' ? 'notDone' : null, check: null, rating: null, unrated: false, date: null, tags: new Set() });
+const isDefaultFilter = (doc, f) => { const e = emptyFilter(doc); return f.status === e.status && !f.check && !f.rating && !f.unrated && !f.date && f.tags.size === 0; };
+
+const cmp = (op, a, b) => ({ '=': a === b, '>': a > b, '>=': a >= b, '<': a < b, '<=': a <= b }[op]);
+const dayOf = s => (s ? s.slice(0, 10) : null);
+
+function matches(doc, f, it, now = new Date()) {
+  for (const t of f.tags) if (!it.tagIds.includes(t)) return false;
+  switch (doc.listType) {
+    case 'task': {
+      const due = dueAtDate(it.dueAt);
+      if (f.status === 'done' && !it.isChecked) return false;
+      if (f.status === 'notDone' && it.isChecked) return false;
+      if (f.status === 'pastDue' && !(!it.isChecked && due && due < now)) return false;
+      if (f.status === 'doToday') {
+        const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+        if (!(!it.isChecked && due && due < tomorrow)) return false;   // includes every past due task
+      }
+      return true;
+    }
+    case 'checklist':
+      if (f.check === 'checked' && !it.isChecked) return false;
+      if (f.check === 'unchecked' && it.isChecked) return false;
+      return true;
+    case 'rating':
+      if (f.unrated && it.rating != null) return false;
+      if (f.rating && !(it.rating != null && cmp(f.rating.op, it.rating, f.rating.value))) return false;   // unrated never matches a comparison
+      return true;
+    case 'dateTracker':
+      if (f.date && !(it.date && cmp(f.date.op, dayOf(it.date), f.date.value))) return false;
+      return true;
+  }
+  return true;
 }
-const serializeOne = l => mdJoin(docMd(l));
-function parseAll(text){
+
+// Rating and unrated are exclusive, by the schema.
+const setRatingFilter = (f, r) => { f.rating = r; if (r) f.unrated = false; };
+const setUnratedFilter = (f, on) => { f.unrated = on; if (on) f.rating = null; };
+
+const sortRating = items => items.map((it, i) => [it, i]).sort((a, b) => {
+  const ra = a[0].rating ?? -1, rb = b[0].rating ?? -1; return rb - ra || a[1] - b[1];
+}).map(x => x[0]);
+const sortDate = dir => items => items.map((it, i) => [it, i]).sort((a, b) => {
+  const da = a[0].date, db = b[0].date;
+  if (!da && !db) return a[1] - b[1]; if (!da) return 1; if (!db) return -1;
+  return (da < db ? -1 : da > db ? 1 : 0) * (dir === 'newestFirst' ? -1 : 1) || a[1] - b[1];
+}).map(x => x[0]);
+
+// Returns [{ category, items }] for display. Sorting happens here only; the stored order is never rewritten.
+function viewOf(doc, f, now = new Date()) {
+  const sorter = doc.listType === 'rating' ? sortRating : doc.listType === 'dateTracker' ? sortDate(doc.settings.sortDirection || 'newestFirst') : null;
+  if (doc.listType === 'rating' && doc.settings.view === 'allTime') {
+    const items = sortRating(allItems(doc).filter(i => matches(doc, f, i, now)));
+    return [{ category: null, flat: true, items }];
+  }
+  return doc.categories.map(c => {
+    let items = c.items.filter(i => matches(doc, f, i, now)); if (sorter) items = sorter(items);
+    return { category: c, items, total: c.items.length };
+  });
+}
+
+return {emptyFilter,isDefaultFilter,matches,setRatingFilter,setUnratedFilter,viewOf};
+})();
+const MOD_STORAGE = (() => {
+// Storage adapters. The app only talks to this interface:
+//   list(dir) -> [name], read(dir, name) -> text, write(dir, name, text), remove(dir, name), label
+// dir is "lists" or "templates". write() saves to a temp file, checks it parses, then replaces the real file.
+const DIRS = ['lists', 'templates'];
+
+class MemoryAdapter {
+  constructor(files = {}) { this.files = new Map(Object.entries(files)); this.label = 'Demo storage (not saved)'; this.persistent = false; }
+  async list(dir) { return [...this.files.keys()].filter(k => k.startsWith(dir + '/')).map(k => k.slice(dir.length + 1)); }
+  async read(dir, name) { const v = this.files.get(`${dir}/${name}`); if (v === undefined) throw new Error('File not found: ' + name); return v; }
+  async write(dir, name, text) { JSON.parse(text); this.files.set(`${dir}/${name}`, text); }
+  async remove(dir, name) { this.files.delete(`${dir}/${name}`); }
+  async ready() { return true; }
+}
+
+class FolderAdapter {
+  constructor(root) { this.root = root; this.label = root.name; this.persistent = true; this.dirs = {}; }
+  async ready(ask) {
+    const o = { mode: 'readwrite' };
+    if ((await this.root.queryPermission(o)) === 'granted') return true;
+    return ask ? (await this.root.requestPermission(o)) === 'granted' : false;
+  }
+  async dir(name) { return this.dirs[name] ||= await this.root.getDirectoryHandle(name, { create: true }); }
+  async list(dir) {
+    const d = await this.dir(dir); const out = [];
+    for await (const [name, h] of d.entries()) if (h.kind === 'file' && !name.endsWith('.tmp')) out.push(name);
+    return out;
+  }
+  async read(dir, name) { const d = await this.dir(dir); return (await (await d.getFileHandle(name)).getFile()).text(); }
+  async write(dir, name, text) {
+    JSON.parse(text);
+    const d = await this.dir(dir); const tmpName = name + '.tmp';
+    const tmp = await d.getFileHandle(tmpName, { create: true });
+    let w = await tmp.createWritable(); await w.write(text); await w.close();
+    JSON.parse(await (await tmp.getFile()).text());                 // the temp copy must read back as valid JSON
+    const real = await d.getFileHandle(name, { create: true });
+    w = await real.createWritable(); await w.write(text); await w.close();
+    try { await d.removeEntry(tmpName); } catch { /* leftover temp files are ignored by list() */ }
+  }
+  async remove(dir, name) { const d = await this.dir(dir); await d.removeEntry(name); }
+}
+
+// Remember the chosen folder handle on this device (IndexedDB, never in the synced folder).
+const idb = () => new Promise((res, rej) => { const r = indexedDB.open('mylistapp', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+async function saveHandle(h) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(h, 'root'); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+async function loadHandle() { const db = await idb(); return new Promise((res, rej) => { const r = db.transaction('kv').objectStore('kv').get('root'); r.onsuccess = () => res(r.result || null); r.onerror = () => rej(r.error); }); }
+const folderPickerSupported = () => typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+async function pickFolder() { const h = await window.showDirectoryPicker({ mode: 'readwrite', id: 'mylistapp' }); await saveHandle(h); return new FolderAdapter(h); }
+async function restoreFolder() { const h = await loadHandle(); return h ? new FolderAdapter(h) : null; }
+
+return {DIRS,MemoryAdapter,FolderAdapter,saveHandle,loadHandle,folderPickerSupported,pickFolder,restoreFolder};
+})();
+const MOD_STORE = (() => {
+// The store: scans folders, caches headers, saves safely, tracks last opened per device.
+const { validateDoc, migrate, fileNameFor, nowIso, SCHEMA_VERSION } = MOD_MODEL;
+const { DIRS } = MOD_STORAGE;
+const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const CONFLICT_RE = /(sync-conflict|conflicted copy| \(\d+\)\.json$)/i;
+
+class Store {
+  constructor(adapter) { this.adapter = adapter; this.index = new Map(); this.problems = []; this.conflicts = []; this.loaded = new Map(); }
+  get lastOpened() { return LS.get('lastOpened', {}); }
+  touchOpened(id) { const m = this.lastOpened; m[id] = nowIso(); LS.set('lastOpened', m); }
+
+  // Read every file's header. Bad files are reported, never deleted.
+  async scan() {
+    this.index.clear(); this.problems = []; this.conflicts = [];
+    for (const dir of DIRS) {
+      for (const name of await this.adapter.list(dir)) {
+        if (!name.endsWith('.json')) continue;
+        if (CONFLICT_RE.test(name)) { this.conflicts.push({ dir, name }); continue; }
+        try {
+          const doc = JSON.parse(await this.adapter.read(dir, name));
+          const errs = validateDoc(doc);
+          if (errs.length && !(doc.schemaVersion > SCHEMA_VERSION)) { this.problems.push({ dir, name, errors: errs }); continue; }
+          this.index.set(doc.id, { id: doc.id, dir, name, kind: doc.kind, listType: doc.listType, title: doc.name, description: doc.description || '',
+            modifiedAt: doc.modifiedAt, count: (doc.categories || []).reduce((n, c) => n + (c.items || []).length, 0), newer: doc.schemaVersion > SCHEMA_VERSION });
+        } catch (e) { this.problems.push({ dir, name, errors: ['Could not read this file: ' + e.message] }); }
+      }
+    }
+    return this;
+  }
+  entries(kind) { const o = this.lastOpened; return [...this.index.values()].filter(e => e.kind === kind).sort((a, b) => (o[b.id] || b.modifiedAt || '').localeCompare(o[a.id] || a.modifiedAt || '')); }
+
+  async open(id) {
+    const e = this.index.get(id); const doc = JSON.parse(await this.adapter.read(e.dir, e.name));
+    const { readOnly } = migrate(doc);
+    this.loaded.set(id, doc.modifiedAt); this.touchOpened(id);
+    return { doc, entry: e, readOnly };
+  }
+  // Save: refuse if the file changed on disk since we loaded it.
+  async save(doc) {
+    const e = this.index.get(doc.id);
+    if (e) {
+      const disk = JSON.parse(await this.adapter.read(e.dir, e.name));
+      if (disk.modifiedAt !== this.loaded.get(doc.id)) { const err = new Error('This list was changed somewhere else. Reload it before editing again.'); err.code = 'CONFLICT'; throw err; }
+    }
+    const errs = validateDoc(doc); if (errs.length) throw new Error('Not saved: ' + errs[0]);
+    const dir = doc.kind === 'template' ? 'templates' : 'lists';
+    const name = e ? e.name : fileNameFor(doc);
+    await this.adapter.write(dir, name, JSON.stringify(doc, null, 2));
+    this.loaded.set(doc.id, doc.modifiedAt);
+    this.index.set(doc.id, { id: doc.id, dir, name, kind: doc.kind, listType: doc.listType, title: doc.name, description: doc.description || '',
+      modifiedAt: doc.modifiedAt, count: doc.categories.reduce((n, c) => n + c.items.length, 0), newer: false });
+    return this.index.get(doc.id);
+  }
+  async remove(id) { const e = this.index.get(id); await this.adapter.remove(e.dir, e.name); this.index.delete(id); const m = this.lastOpened; delete m[id]; LS.set('lastOpened', m); }
+}
+
+return {Store};
+})();
+const MOD_MD = (() => {
+// Import the old Markdown list format (what the first app and Restaurants.md use) into the new model.
+const { createList, addCategory, addItem, addTag, addField, uncategorized, setChecked, findItem, LIST_TYPES, clip, LIMITS, nowIso } = MOD_MODEL;
+const decode = s => s.replace(/_/g, ' ').trim();
+function parseMarkdown(text) {
   const docs = []; let cur = null, grp = null;
-  const newDoc = name => { cur = { name, tpl:false, desc:'', main:'', cols:[], labels:[], groups:[] }; grp = null; docs.push(cur); };
-  const add = (t, d) => {
-    t = t.trim(); if (!t) return;
-    if (!cur) newDoc('Imported');
-    if (!grp){ grp = makeGroup('', []); cur.groups.push(grp); }
+  const newDoc = name => { cur = { name, desc: '', cols: [], labels: [], groups: [] }; grp = null; docs.push(cur); };
+  const add = (t, done) => {
+    t = t.trim(); if (!t) return; if (!cur) newDoc('Imported');
+    if (!grp) { grp = { name: null, items: [] }; cur.groups.push(grp); }
     let tags = []; const mt = t.match(/^(.*?\S)((?:\s+#[^\s#]+)+)$/);
-    if (mt){
-      t = mt[1];
-      tags = mt[2].trim().split(/\s+/).map(x => x.slice(1)).map(tok => cur.labels.find(n => encLabel(n) === tok) || tok.replace(/_/g, ' '));
-      tags.forEach(n => { if (!cur.labels.includes(n)) cur.labels.push(n); });
-    }
+    if (mt) { t = mt[1]; tags = mt[2].trim().split(/\s+/).map(x => decode(x.slice(1))); }
     let x = []; const parts = t.split(' | ');
-    if (parts.length > 1 && parts[0].trim()){
-      t = parts[0].trim(); x = parts.slice(1).map(v => v.trim());
-      if (x.length > MAXX) x = [...x.slice(0, MAXX - 1), x.slice(MAXX - 1).join(' | ')];
-      while (cur.cols.length < x.length) cur.cols.push('Column ' + (cur.cols.length + 2));
-    }
-    grp.items.push({ id:uid(), t, d, x, l:tags });
+    if (parts.length > 1 && parts[0].trim()) { t = parts[0].trim(); x = parts.slice(1).map(v => v.trim()); }
+    grp.items.push({ name: t, done, values: x, tags });
   };
   String(text).split(/\r?\n/).forEach(raw => {
     const line = raw.trim(); let m;
-    if (!line || /^(-{3,}|\*{3,}|_{3,})$/.test(line)) return;
-    if ((m = line.match(/^#\s+(.*)$/))){ newDoc(m[1].trim() || 'Untitled'); return; }
-    if (/^<!--.*-->$/.test(line)) return;
-    if (cur && !cur.groups.length && (m = line.match(/^>\s?(.*)$/))){ cur.desc = (cur.desc ? cur.desc + ' ' : '') + m[1].trim(); return; }
-    if (cur && !cur.groups.length && (m = line.match(/^item:\s*(.*)$/i))){ cur.main = cleanLabel(m[1]); return; }
-    if (cur && !cur.groups.length && (m = line.match(/^columns?:\s*(.*)$/i))){ cur.cols = m[1].split(',').map(cleanLabel).filter(Boolean).slice(0, MAXX); return; }
-    if (cur && !cur.groups.length && (m = line.match(/^labels:\s*(.*)$/i))){
-      cur.labels = m[1].split(',').map(cleanLabel).filter((x, i, a) => x && a.indexOf(x) === i); return;
-    }
-    if ((m = line.match(/^#{2,6}\s+(.*)$/))){
-      if (!cur) newDoc('Imported');
-      grp = makeGroup(m[1].trim(), []); cur.groups.push(grp); return;
-    }
-    if ((m = line.match(/^[-*+]\s+\[([ xX])\]\s*(.*)$/))){ add(m[2], /x/i.test(m[1])); return; }
-    if ((m = line.match(/^\[([ xX])\]\s*(.*)$/))){ add(m[2], /x/i.test(m[1])); return; }
-    if ((m = line.match(/^[-*+•]\s+(.*)$/))){ add(m[1], false); return; }
+    if (!line || /^(-{3,}|\*{3,}|_{3,})$/.test(line) || /^<!--.*-->$/.test(line)) return;
+    if ((m = line.match(/^#\s+(.*)$/))) { newDoc(m[1].trim() || 'Untitled'); return; }
+    if (cur && !cur.groups.length && (m = line.match(/^>\s?(.*)$/))) { cur.desc = (cur.desc ? cur.desc + ' ' : '') + m[1].trim(); return; }
+    if (cur && !cur.groups.length && /^item:/i.test(line)) return;
+    if (cur && !cur.groups.length && (m = line.match(/^columns?:\s*(.*)$/i))) { cur.cols = m[1].split(',').map(decode).filter(Boolean); return; }
+    if (cur && !cur.groups.length && (m = line.match(/^labels:\s*(.*)$/i))) { cur.labels = m[1].split(',').map(decode).filter((x, i, a) => x && a.indexOf(x) === i); return; }
+    if ((m = line.match(/^#{2,6}\s+(.*)$/))) { if (!cur) newDoc('Imported'); grp = { name: m[1].trim(), items: [] }; cur.groups.push(grp); return; }
+    if ((m = line.match(/^[-*+]\s+\[([ xX])\]\s*(.*)$/))) { add(m[2], /x/i.test(m[1])); return; }
+    if ((m = line.match(/^\[([ xX])\]\s*(.*)$/))) { add(m[2], /x/i.test(m[1])); return; }
+    if ((m = line.match(/^[-*+•]\s+(.*)$/))) { add(m[1], false); return; }
     add(line, false);
   });
-  docs.forEach(d => { if (!d.groups.length) d.groups.push(makeGroup('', [])); });
   return docs;
 }
-function importDocs(docs, asTpl){
-  docs.forEach(d => addList(d.name, d.groups, asTpl, d.labels, { desc:d.desc, main:d.main, cols:d.cols }));
-}
 
-/* ---------- optional: keep the lists as markdown files in a folder on the phone ----------
-   Folder layout. Change these names here if you want different ones:
-     myLists/lists/<list name>.md        one file per list
-     myLists/templates/<name>.md         one file per template
-   The browser makes you grant access to the myLists folder once; everything below it is automatic. */
-const ROOT_NAME = 'myLists';
-const DIR_LISTS = 'lists';
-const DIR_TPL = 'templates';
-const FD = { root:null, state:'none', files:new Map(), sig:'', timer:null, queue:new Set(), busy:false, again:false, suppress:false, pending:false };
-/* What still needs to reach the folder, and which file belongs to which list, survive closing the app.
-   That is what keeps edits made while Android had the folder locked from being replaced by older files. */
-const dirtySet = new Set();
-const LS_DIRTY = 'checklists.dirty', LS_FMAP = 'checklists.fmap', LS_BAK = 'checklists.backups';
-function loadFsMeta(){
-  try{
-    JSON.parse(localStorage.getItem(LS_DIRTY) || '[]').forEach(i => dirtySet.add(i));
-    const m = JSON.parse(localStorage.getItem(LS_FMAP) || '{}');
-    Object.keys(m).forEach(id => FD.files.set(id, m[id]));
-  }catch(e){}
-}
-function saveFsMeta(){
-  try{
-    localStorage.setItem(LS_DIRTY, JSON.stringify([...dirtySet]));
-    const m = {}; FD.files.forEach((f, id) => { m[id] = f; });
-    localStorage.setItem(LS_FMAP, JSON.stringify(m));
-  }catch(e){}
-}
-function getBackups(){ try{ return JSON.parse(localStorage.getItem(LS_BAK) || '[]'); }catch(e){ return []; } }
-function snapshotBackup(){
-  if (!lists.size) return;
-  const snap = [...lists.values()].map(l => ({ id:l.id, ...toDoc(l) }));
-  const body = JSON.stringify(snap);
-  const all = getBackups();
-  if (all.length && JSON.stringify(all[0].lists) === body) return;
-  all.unshift({ t:Date.now(), lists:snap });
-  try{ localStorage.setItem(LS_BAK, JSON.stringify(all.slice(0, 3))); }catch(e){}
-}
-function restoreBackup(i){
-  const b = getBackups()[i]; if (!b) return;
-  snapshotBackup();
-  lists.clear();
-  b.lists.forEach(d => { const n = normalize(d.id, d); lists.set(n.id, n); });
-  saveLocal();
-  if (FD.root) lists.forEach((l, id) => { dirtySet.add(id); FD.queue.add(id); });
-  saveFsMeta(); if (FD.state === 'linked') fdFlushSoon();
-  toast('Restored the saved copy'); render();
-}
-const fsSupported = () => typeof window.showDirectoryPicker === 'function';
-function idb(){
-  return new Promise((res, rej) => {
-    const r = indexedDB.open('checklists-fs', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('kv');
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-  });
-}
-async function idbOp(mode_, fn){
-  const db = await idb();
-  return new Promise((res, rej) => {
-    const q = fn(db.transaction('kv', mode_).objectStore('kv'));
-    q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
-  });
-}
-async function rememberRoot(){ try{ await idbOp('readwrite', st => st.put(FD.root, 'root')); }catch(e){} }
-const kindOf = l => l.tpl ? DIR_TPL : DIR_LISTS;
-const safeName = n => (String(n).replace(/[\\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/^\.+/, '').trim().slice(0, 100)) || 'Untitled';
-function uniqueFile(id, dir, name){
-  const taken = new Set();
-  FD.files.forEach((f, other) => { if (other !== id && f.dir === dir) taken.add(f.file.toLowerCase()); });
-  const base = safeName(name); let file = base + '.md', n = 2;
-  while (taken.has(file.toLowerCase())) file = base + ' (' + (n++) + ').md';
-  return file;
-}
-async function fdRemove(f){
-  try{
-    const dir = await FD.root.getDirectoryHandle(f.dir);
-    try{ await dir.removeEntry(f.file); }
-    catch(e){
-      const fh = await dir.getFileHandle(f.file);
-      const w = await fh.createWritable(); await w.write(''); await w.close();
-      toast('Could not delete ' + f.file + ', so I emptied it. Remove it in your Files app.');
-    }
-  }catch(e){}
-}
-async function fdSync(id){
-  const l = lists.get(id), old = FD.files.get(id);
-  if (!l){ if (old){ await fdRemove(old); FD.files.delete(id); } return; }
-  const want = { dir:kindOf(l), file:uniqueFile(id, kindOf(l), l.name) };
-  const dir = await FD.root.getDirectoryHandle(want.dir, { create:true });
-  const fh = await dir.getFileHandle(want.file, { create:true });
-  const w = await fh.createWritable();
-  await w.write(serializeOne(l));
-  await w.close();
-  if (old && (old.dir !== want.dir || old.file !== want.file)) await fdRemove(old);
-  FD.files.set(id, want);
-}
-function fdFlushSoon(){
-  clearTimeout(FD.timer);
-  FD.timer = setTimeout(() => { FD.timer = null; fdFlush(); }, 400);
-}
-function scheduleFileWrite(id){
-  if (FD.suppress) return;
-  if (FD.root){ dirtySet.add(id); saveFsMeta(); }
-  if (FD.state === 'needs-permission'){ FD.pending = true; FD.queue.add(id); return; }
-  if (FD.state !== 'linked') return;
-  FD.queue.add(id); fdFlushSoon();
-}
-async function fdFlush(){
-  if (FD.state !== 'linked') return;
-  if (FD.busy){ FD.again = true; return; }
-  FD.busy = true;
-  let ids = [];
-  try{
-    do{
-      FD.again = false;
-      ids = [...FD.queue]; FD.queue.clear();
-      for (const id of ids){ await fdSync(id); dirtySet.delete(id); }
-      ids = [];
-    } while (FD.again || FD.queue.size);
-    FD.sig = (await fdList()).sig; saveFsMeta();
-  }catch(e){
-    ids.forEach(i => FD.queue.add(i));
-    FD.state = 'needs-permission'; FD.pending = true; FD.busy = false;
-    toast('Could not save to the folder. Open Storage and tap Reconnect.');
-    render(); return;
-  }
-  FD.busy = false;
-}
-async function fdList(){
-  const out = [];
-  for (const kind of [DIR_LISTS, DIR_TPL]){
-    let dir; try{ dir = await FD.root.getDirectoryHandle(kind); }catch(e){ continue; }
-    for await (const [fname, h] of dir.entries()){
-      if (h.kind !== 'file' || !/\.(md|markdown|txt)$/i.test(fname)) continue;
-      out.push({ kind, fname, f:await h.getFile() });
-    }
-  }
-  const sig = out.map(x => x.kind + '/' + x.fname + ':' + x.f.lastModified + ':' + x.f.size).sort().join('|');
-  return { out, sig };
-}
-async function fdScan(){
-  const { out, sig } = await fdList();
-  const docs = [];
-  for (const x of out){
-    const text = await x.f.text();
-    if (!text.trim()) continue;
-    parseAll(text).forEach((d, k) => {
-      const name = d.name === 'Imported' && !/^#\s/m.test(text) ? x.fname.replace(/\.[^.]+$/, '') : d.name;
-      docs.push({ key:x.kind + '/' + x.fname, extra:k > 0, kind:x.kind, file:x.fname, name, labels:d.labels, desc:d.desc, main:d.main, cols:d.cols, groups:d.groups });
-    });
-  }
-  docs.sort((a, b) => a.name.localeCompare(b.name));
-  return { docs, sig };
-}
-function fdApply(docs, merge){
-  snapshotBackup();
-  FD.suppress = true;
-  const byKey = new Map();
-  FD.files.forEach((f, id) => byKey.set(f.dir + '/' + f.file, id));
-  const seen = new Set(), skip = new Set();
-  if (!merge) dirtySet.forEach(id => {                       // deleted here, not yet removed from the folder
-    if (!lists.has(id) && FD.files.has(id)){ const f = FD.files.get(id); skip.add(f.dir + '/' + f.file); FD.queue.add(id); }
-  });
-  docs.forEach((s, i) => {
-    if (!s.extra && skip.has(s.key)) return;
-    let id = !merge && !s.extra ? byKey.get(s.key) : null;
-    if (merge && !s.extra){
-      const m = [...lists.values()].find(o => !FD.files.has(o.id) && o.name === s.name && !!o.tpl === (s.kind === DIR_TPL));
-      if (m){ FD.files.set(m.id, { dir:s.kind, file:s.file }); FD.queue.add(m.id); seen.add(m.id); return; }
-    }
-    if (id && lists.has(id)){
-      if (dirtySet.has(id)){ seen.add(id); FD.queue.add(id); return; }   // my edits have not reached this file yet
-      const l = lists.get(id);
-      l.name = s.name; l.groups = s.groups; l.labels = s.labels || []; l.desc = s.desc || ''; l.main = s.main || ''; l.cols = s.cols || []; l.tpl = s.kind === DIR_TPL; l.pos = i + 1; seen.add(id);
-    } else {
-      const nid = addList(s.name, s.groups, s.kind === DIR_TPL, s.labels, { desc:s.desc, main:s.main, cols:s.cols });
-      if (!merge) lists.get(nid).pos = i + 1;
-      if (!s.extra) FD.files.set(nid, { dir:s.kind, file:s.file });
-      seen.add(nid);
-    }
-  });
-  if (!merge) [...lists.keys()].forEach(id => {
-    if (seen.has(id)) return;
-    if (dirtySet.has(id)){ FD.queue.add(id); return; }          // made here, not saved to the folder yet
-    lists.delete(id); FD.files.delete(id);
-  });
-  FD.suppress = false;
-  saveLocal();
-  lists.forEach((l, id) => { if (!FD.files.has(id)) FD.queue.add(id); });
-  saveFsMeta();
-  if (FD.queue.size) fdFlushSoon();
-}
-async function fdStart(){
-  FD.state = 'linked';
-  await FD.root.getDirectoryHandle(DIR_LISTS, { create:true });
-  await FD.root.getDirectoryHandle(DIR_TPL, { create:true });
-  const { docs, sig } = await fdScan();
-  FD.sig = sig;
-  if (docs.length) fdApply(docs, false);
-  else { lists.forEach((l, id) => FD.queue.add(id)); fdFlushSoon(); }
-  await fdSettings();
-}
-async function fdInit(){
-  if (!fsSupported()) return;
-  try{
-    const root = await idbOp('readonly', st => st.get('root'));
-    if (!root) return;
-    FD.root = root;
-    if ((await root.queryPermission({ mode:'readwrite' })) === 'granted') await fdStart();
-    else FD.state = 'needs-permission';
-  }catch(e){ FD.state = 'none'; }
-}
-async function fdReconnect(){
-  try{
-    if ((await FD.root.requestPermission({ mode:'readwrite' })) !== 'granted'){ toast('Access to the folder was not granted.'); return; }
-    FD.pending = false;
-    await fdStart();
-    render();
-  }catch(e){ toast('Could not reopen the folder.'); }
-}
-async function fdLink(){
-  try{
-    const picked = await window.showDirectoryPicker({ id:'mytasks', mode:'readwrite', startIn:'documents' });
-    // Picked the myLists folder itself: use it. Picked anywhere else: use (or create) myLists inside it.
-    const hnd = picked.name.toLowerCase() === ROOT_NAME.toLowerCase() ? picked : await picked.getDirectoryHandle(ROOT_NAME, { create:true });
-    FD.root = hnd;
-    await hnd.getDirectoryHandle(DIR_LISTS, { create:true });
-    await hnd.getDirectoryHandle(DIR_TPL, { create:true });
-    const { docs, sig } = await fdScan();
-    if (docs.length && lists.size){ ui.pendingFolder = { hnd, docs, sig }; render(); return; }
-    FD.state = 'linked'; FD.sig = sig;
-    if (docs.length) fdApply(docs, false);
-    else { lists.forEach((l, id) => FD.queue.add(id)); fdFlushSoon(); }
-    await rememberRoot(); await fdSettings();
-    toast('Saving to ' + ROOT_NAME);
-  }catch(e){ if (!e || e.name !== 'AbortError') toast('Could not open that folder.'); }
-  render();
-}
-async function fdAdopt(how){
-  const p = ui.pendingFolder; ui.pendingFolder = null;
-  FD.root = p.hnd; FD.state = 'linked'; FD.sig = p.sig;
-  fdApply(p.docs, how === 'merge');
-  await rememberRoot(); await fdSettings();
-  toast(how === 'merge' ? 'Merged with the folder' : 'Loaded from the folder'); render();
-}
-async function fdUnlink(){
-  FD.root = null; FD.state = 'none'; FD.pending = false; FD.files.clear(); FD.queue.clear(); clearTimeout(FD.timer);
-  try{ await idbOp('readwrite', st => st.delete('root')); }catch(e){}
-  toast('Unlinked. Your lists stay here and the folder is kept.'); render();
-}
-async function fdCheck(){
-  if (FD.state !== 'linked' || FD.busy || FD.timer || FD.queue.size) return;
-  try{
-    if ((await fdList()).sig === FD.sig) return;
-    const { docs, sig } = await fdScan();
-    FD.sig = sig;
-    if (!docs.length) return;
-    fdApply(docs, false);
-    softRender(); toast('Picked up changes from your folder');
-  }catch(e){}
-}
-document.addEventListener('visibilitychange', () => { if (!document.hidden) fdCheck(); });
-
-/* ---------- settings: favorites and recently opened (kept in myLists/settings.md when linked) ---------- */
-const SETTINGS_FILE = 'settings.md';
-const settings = { fav:[], recent:[] };
-const keyOf = l => kindOf(l) + '/' + l.name;
-const byKey = k => [...lists.values()].find(l => keyOf(l) === k);
-function loadSettingsLocal(){
-  try{
-    const j = JSON.parse(localStorage.getItem('checklists.settings') || '{}');
-    settings.fav = Array.isArray(j.fav) ? j.fav : []; settings.recent = Array.isArray(j.recent) ? j.recent : [];
-  }catch(e){}
-}
-function settingsMd(){
-  return mdJoin(['# Settings', '', '## Favorites', ...settings.fav.map(k => '- ' + k), '', '## Recent', ...settings.recent.map(k => '- ' + k)]);
-}
-function parseSettings(text){
-  const out = { fav:[], recent:[] }; let cur = null;
-  String(text).split(/\r?\n/).forEach(raw => {
-    const line = raw.trim(); let m;
-    if ((m = line.match(/^##\s+(.*)$/))){ const n = m[1].toLowerCase(); cur = n.indexOf('fav') === 0 ? out.fav : n.indexOf('recent') === 0 ? out.recent : null; return; }
-    if (cur && (m = line.match(/^[-*+]\s+(.*)$/))) cur.push(m[1].trim());
-  });
-  return out;
-}
-let settingsTimer = null;
-function saveSettings(){
-  settings.fav = settings.fav.filter((k, i, a) => a.indexOf(k) === i);
-  try{ localStorage.setItem('checklists.settings', JSON.stringify(settings)); }catch(e){}
-  if (mode === 'local' && FD.state === 'linked'){
-    clearTimeout(settingsTimer);
-    settingsTimer = setTimeout(writeSettingsFile, 500);
-  }
-}
-async function writeSettingsFile(){
-  try{
-    const fh = await FD.root.getFileHandle(SETTINGS_FILE, { create:true });
-    const w = await fh.createWritable(); await w.write(settingsMd()); await w.close();
-  }catch(e){}
-}
-async function fdSettings(){
-  try{
-    const fh = await FD.root.getFileHandle(SETTINGS_FILE);
-    const t = await (await fh.getFile()).text();
-    if (t.trim()){
-      const r = parseSettings(t); settings.fav = r.fav; settings.recent = r.recent;
-      try{ localStorage.setItem('checklists.settings', JSON.stringify(settings)); }catch(e){}
-      return;
-    }
-  }catch(e){}
-  if (settings.fav.length || settings.recent.length) writeSettingsFile();
-}
-const isFav = l => settings.fav.includes(keyOf(l));
-function toggleFav(l){
-  const k = keyOf(l), i = settings.fav.indexOf(k);
-  if (i < 0) settings.fav.push(k); else settings.fav.splice(i, 1);
-  saveSettings(); render();
-}
-function touchRecent(l){
-  if (l.tpl) return;                       // Recent is for lists only, never templates
-  const k = keyOf(l);
-  if (settings.recent[0] === k) return;
-  settings.recent = [k, ...settings.recent.filter(x => x !== k && x.indexOf(DIR_TPL + '/') !== 0)].slice(0, 8);
-  saveSettings();
-}
-function renameKey(from, to){
-  if (from === to) return;
-  settings.fav = settings.fav.map(k => k === from ? to : k);
-  settings.recent = settings.recent.map(k => k === from ? to : k);
-  saveSettings();
-}
-
-/* ---------- backup helpers ---------- */
-async function copyAll(tpl){
-  const text = serializeAll(tpl);
-  try{ await navigator.clipboard.writeText(text); toast('Copied ' + (tpl ? 'templates' : 'lists') + ' as markdown'); }
-  catch(e){ ui.bkText = text; render(); }
-}
-function downloadAll(tpl){
-  try{
-    const url = URL.createObjectURL(new Blob([serializeAll(tpl)], { type:'text/markdown' }));
-    const a = h('a', { href:url, download:tpl ? 'templates.md' : 'lists.md' });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-  }catch(e){ toast('Download is not available here. Use Copy instead.'); }
-}
-
-/* ---------- toast ---------- */
-let toastT = null;
-function hideToast(){ $('#toast').hidden = true; }
-function toast(msg, undoFn){
-  const t = $('#toast');
-  t.replaceChildren(h('span', null, msg));
-  if (undoFn) t.append(h('button', { type:'button', onclick:() => { undoFn(); hideToast(); } }, 'Undo'));
-  t.hidden = false;
-  clearTimeout(toastT);
-  toastT = setTimeout(hideToast, 6000);
-}
-
-/* ---------- two-tap confirm ---------- */
-function armConfirm(key){
-  ui.confirm = key;
-  clearTimeout(ui.confirmT);
-  ui.confirmT = setTimeout(() => { ui.confirm = null; render(); }, 4000);
-  render();
-}
-function clearConfirm(){ ui.confirm = null; clearTimeout(ui.confirmT); }
-
-/* ---------- routing ---------- */
-function currentId(){
-  const x = location.hash.replace(/^#/, '');
-  return x.indexOf('list-') === 0 ? x : null;
-}
-function go(id){ location.hash = id || ''; }
-window.addEventListener('hashchange', () => {
-  ui.edit = false; ui.editItem = null; ui.editGroup = null; ui.editLabel = null; ui.addMenu = null; ui.exportText = null; clearConfirm();
-  if (ui.keepNew) ui.keepNew = false; else { ui.newOpen = false; ui.newTpl = null; }
-  ui.newTplOpen = false; ui.filter = new Set(); ui.addLabels = new Set();
-  render(); window.scrollTo(0, 0);
-});
-
-/* ---------- rendering ---------- */
-function banner(){
-  if (errMsg) return h('div', { class:'banner' }, errMsg);
-  if (mode === 'local' && FD.state === 'needs-permission')
-    return h('div', { class:'banner' }, ROOT_NAME + ' needs access again. Your changes are kept in the app and go to the folder when you reconnect. ', h('button', { class:'link', type:'button', onclick:fdReconnect }, 'Reconnect'));
-  if (mode === 'cloud' && !loaded && slow) return h('div', { class:'banner' }, 'Still trying to reach your saved lists...');
-  return document.createDocumentFragment();
-}
-function softRender(){
-  const a = document.activeElement;
-  if (a && $('#main').contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
-  render();
-}
-function render(){
-  const main = $('#main');
-  main.replaceChildren();
-  if (mode === 'loading'){
-    main.append(h('p', { class:'note' }, 'Loading your lists...'));
-    $('#addbar').hidden = true; return;
-  }
-  const id = currentId();
-  if (id){
-    const l = lists.get(id);
-    if (!l){
-      main.append(banner(),
-        h('p', { class:'note' }, loaded || mode === 'local' ? 'That list was not found.' : 'Loading...'),
-        h('button', { class:'btn', type:'button', onclick:() => go('') }, 'All lists'));
-      $('#addbar').hidden = true; return;
-    }
-    touchRecent(l); renderList(main, l); syncAddBar(l);
-  } else {
-    renderHome(main); $('#addbar').hidden = true;
-  }
-}
-
-function listCard(l){
-  const s = stats(l);
-  let meta;
-  if (l.tpl){
-    const secs = l.groups.filter(g => g.name).length;
-    meta = (secs ? secs + ' section' + (secs === 1 ? '' : 's') + ', ' : '') + s.total + ' starter task' + (s.total === 1 ? '' : 's');
-  } else {
-    meta = !s.total ? 'Empty' : s.done === s.total ? 'All ' + s.total + ' done' : s.done + ' of ' + s.total + ' done';
-  }
-  return h('button', { class:'card' + (l.tpl ? ' tpl' : ''), type:'button', onclick:() => go(l.id) },
-    h('div', { class:'name' }, l.name),
-    h('div', { class:'meta' }, meta),
-    !l.tpl && s.total ? h('div', { class:'bar' }, h('i', { style:'width:' + Math.round(100 * s.done / s.total) + '%' })) : null);
-}
-
-function renderHome(main){
-  main.append(h('header', { class:'top' },
-    h('h1', null, 'Checklists'),
-    h('button', { class:'btn primary', type:'button',
-      onclick:() => { ui.newOpen = !ui.newOpen; ui.newTpl = null; ui.newTplOpen = false; render(); } },
-      ui.newOpen ? 'Cancel' : '+ New list')
-  ));
-  main.append(banner());
-  if (ui.newOpen) main.append(newPanel(false));
-
-  const ls = realLists(), ts = templates();
-  const favs = settings.fav.map(byKey).filter(Boolean);
-  const recents = settings.recent.map(byKey).filter(l => l && !l.tpl && !isFav(l)).slice(0, 3);
-  let first = true;
-  const head = t => { main.append(h('div', { class:'sechead' + (first ? ' first' : '') }, h('h2', { class:'sec' }, t))); first = false; };
-  if (favs.length){ head('Favorites'); main.append(h('div', { class:'cards' }, favs.map(listCard))); }
-  if (recents.length){ head('Recent'); main.append(h('div', { class:'cards' }, recents.map(listCard))); }
-  head('Lists');
-  if (!ls.length){
-    main.append(h('p', { class:'note' }, ts.length ? 'No lists yet. Tap + New list to start one from a template.' : 'No lists yet.'));
-  } else {
-    main.append(h('div', { class:'cards' }, ls.map(listCard)));
-  }
-
-  main.append(h('div', { class:'sechead' },
-    h('h2', { class:'sec' }, 'Templates'),
-    h('button', { class:'link', type:'button',
-      onclick:() => { ui.newTplOpen = !ui.newTplOpen; ui.newOpen = false; ui.newTpl = null; render(); } },
-      ui.newTplOpen ? 'Cancel' : '+ New template')));
-  if (ui.newTplOpen) main.append(newPanel(true));
-  if (!ts.length){
-    main.append(h('div', { class:'empty' },
-      h('p', { class:'note' }, 'A template is the starting point for new lists: sections plus default tasks. Put .md files in the ' + DIR_TPL + ' folder, or use Import markdown under Storage and backup and choose Add as templates, or open any list, tap Edit, and choose Save as template.')));
-  } else {
-    main.append(h('div', { class:'cards' }, ts.map(listCard)));
-  }
-  renderStorage(main);
-}
-
-function pendingPanel(){
-  const n = ui.pendingFolder.docs.length;
-  return h('div', { class:'banner' },
-    h('div', null, 'The folder already has ' + n + ' file' + (n === 1 ? '' : 's') + ', and this app has its own lists. What should happen? Merging keeps your version when a list or template has the same name.'),
-    h('div', { class:'addrow', style:'margin-top:8px;flex-wrap:wrap' },
-      h('button', { class:'btn primary', type:'button', onclick:() => fdAdopt('replace') }, 'Use the folder\u2019s'),
-      h('button', { class:'btn', type:'button', onclick:() => fdAdopt('merge') }, 'Merge, keep my versions'),
-      h('button', { class:'btn', type:'button', onclick:() => { ui.pendingFolder = null; render(); } }, 'Cancel')));
-}
-function importPanel(){
-  const file = h('input', { type:'file', accept:'.md,.txt,text/markdown,text/plain', 'aria-label':'Choose a markdown file' });
-  const ta = h('textarea', { 'aria-label':'Markdown to import', placeholder:'# List name\n\n## Section\n- [ ] Task', spellcheck:'false', style:'font:14px/1.4 ui-monospace,Menlo,Consolas,monospace' });
-  ta.value = ui.importText;
-  ta.addEventListener('input', () => { ui.importText = ta.value; });
-  file.addEventListener('change', async () => {
-    const f = file.files && file.files[0]; if (!f) return;
-    try{ ui.importText = await f.text(); ta.value = ui.importText; }catch(e){ toast('Could not read that file.'); }
-  });
-  const go2 = asTpl => {
-    const d = parseAll(ui.importText);
-    if (!d.length){ toast('No lists found in that text.'); return; }
-    importDocs(d, asTpl); ui.importText = ''; ui.importOpen = false;
-    const w = asTpl ? 'template' : 'list';
-    toast('Added ' + d.length + ' ' + w + (d.length === 1 ? '' : 's')); render();
-  };
-  return h('div', { class:'panel' },
-    h('p', { class:'note' }, 'Choose a markdown file or paste one. A "# Title" line starts a list, "## Name" starts a section, and "- [ ] task" is a task. Then choose where it goes.'),
-    file, ta,
-    h('div', { class:'addrow' },
-      h('button', { class:'btn primary', type:'button', onclick:() => go2(false) }, 'Add as lists'),
-      h('button', { class:'btn primary', type:'button', onclick:() => go2(true) }, 'Add as templates')));
-}
-function renderStorage(main){
-  main.append(h('div', { class:'sechead' },
-    h('h2', { class:'sec' }, 'Storage and backup'),
-    h('button', { class:'link', type:'button', onclick:() => { ui.storageOpen = !ui.storageOpen; render(); } }, ui.storageOpen ? 'Hide' : 'Show')));
-  if (!ui.storageOpen) return;
-  const box = h('div', { class:'panel' });
-  if (mode === 'local'){
-    if (!fsSupported()){
-      box.append(h('p', { class:'note' }, 'Lists are saved inside this browser. This browser cannot save to a folder directly, so use the backup buttons below.'));
-    } else if (FD.state === 'none'){
-      box.append(
-        h('p', { class:'note' }, 'Lists are saved inside this browser. To keep them as markdown files on your phone, choose where ' + ROOT_NAME + ' should live (like Documents) once. The app creates the ' + ROOT_NAME + ' folder there if it is missing, with ' + DIR_LISTS + ' and ' + DIR_TPL + ' folders inside, one file per list. If you already have a ' + ROOT_NAME + ' folder, you can choose that one directly.'),
-        h('button', { class:'btn', type:'button', onclick:fdLink }, 'Choose a folder for ' + ROOT_NAME));
-    } else {
-      const linked = FD.state === 'linked';
-      box.append(
-        h('p', { class:'note' }, linked
-          ? 'Saving to ' + ROOT_NAME + '. Lists go in ' + DIR_LISTS + '/ and templates in ' + DIR_TPL + '/, one .md file each. If you edit those files elsewhere, the app picks up the changes when you come back to it.'
-          : ROOT_NAME + ' needs access again. Android may ask again each time you reopen the app. Changes you make meanwhile are kept in the app and saved to the folder when you reconnect.'),
-        h('div', { class:'addrow' },
-          linked ? null : h('button', { class:'btn primary', type:'button', onclick:fdReconnect }, 'Reconnect'),
-          h('button', { class:'btn', type:'button', onclick:fdUnlink }, 'Unlink folder')));
-    }
-    if (ui.pendingFolder) box.append(pendingPanel());
-    const baks = getBackups();
-    if (baks.length) box.append(h('div', { class:'lblbox' },
-      h('p', { class:'note', style:'margin:0' }, 'Before loading from your folder, the app keeps a copy of what it had. If something looks wrong, restore one.'),
-      baks.map((bk, i) => h('button', { class:'btn', type:'button', onclick:() => restoreBackup(i) },
-        'Restore copy from ' + new Date(bk.t).toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' }) + ' (' + bk.lists.length + ' lists)'))));
-  } else {
-    box.append(h('p', { class:'note' }, 'Your lists are saved in your Claude account.'));
-  }
-  box.append(h('div', { class:'addrow' },
-    h('button', { class:'btn', type:'button', onclick:() => copyAll(false) }, 'Copy lists as markdown'),
-    h('button', { class:'btn', type:'button', onclick:() => copyAll(true) }, 'Copy templates as markdown')));
-  if (mode === 'local') box.append(h('div', { class:'addrow' },
-    h('button', { class:'btn', type:'button', onclick:() => downloadAll(false) }, 'Download lists .md'),
-    h('button', { class:'btn', type:'button', onclick:() => downloadAll(true) }, 'Download templates .md')));
-  if (ui.bkText != null){
-    const ta = h('textarea', { readonly:true, 'aria-label':'All lists as markdown', style:'font:14px/1.4 ui-monospace,Menlo,Consolas,monospace' });
-    ta.value = ui.bkText; ta.addEventListener('focus', () => ta.select());
-    box.append(h('p', { class:'note' }, 'Copy did not work here. Select the text below and copy it.'), ta);
-  }
-  box.append(h('button', { class:'btn', type:'button', onclick:() => { ui.importOpen = !ui.importOpen; render(); } }, ui.importOpen ? 'Hide import' : 'Import markdown'));
-  if (ui.importOpen) box.append(importPanel());
-  main.append(box);
-}
-
-function newPanel(isTpl){
-  const tpls = templates();
-  const sel = isTpl ? null : h('select', { 'aria-label':'Start from' },
-    h('option', { value:'' }, 'Blank list'),
-    tpls.map(t => h('option', { value:t.id }, 'From template: ' + t.name)));
-  const name = h('input', { type:'text', placeholder:isTpl ? 'Template name' : 'List name', 'aria-label':'Name' });
-  let auto = '';
-  const sync = () => {
-    const t = sel && sel.value ? lists.get(sel.value) : null;
-    if (t && (name.value === '' || name.value === auto)){
-      auto = t.name + (dateLabel() ? ', ' + dateLabel() : ''); name.value = auto;
-    } else if (!t && auto && name.value === auto){
-      name.value = ''; auto = '';
-    }
-  };
-  if (sel){
-    if (ui.newTpl && lists.has(ui.newTpl)) sel.value = ui.newTpl;
-    sel.addEventListener('change', sync);
-    sync();
-  }
-  const make = () => {
-    const nm = name.value.trim();
-    if (!nm){ name.focus(); return; }
-    const t = sel && sel.value ? lists.get(sel.value) : null;
-    const id = addList(nm, t ? cloneGroups(t) : [makeGroup('', [])], isTpl, t ? t.labels : [], t ? { desc:t.desc, main:t.main, cols:t.cols } : null);
-    ui.newOpen = false; ui.newTplOpen = false; ui.newTpl = null;
-    go(id);
-  };
-  name.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); make(); } });
-  return h('div', { class:'panel' },
-    sel ? h('label', null, 'Start from') : null, sel,
-    h('label', null, 'Name'), name,
-    h('button', { class:'btn primary', type:'button', onclick:make }, isTpl ? 'Create template' : 'Create list'));
-}
-
-function detsEl(l, vals){
-  const n = l.cols.length;
-  return h('span', { class:'dets', style:'--n:' + n + ';--w:' + (n === 1 ? '46%' : '66%') }, vals.map(v => h('span', null, v)));
-}
-function addPanel(l){
-  const close = () => { ui.addMenu = null; render(); };
-  if (ui.addMenu === 'menu'){
-    return h('div', { class:'panel' },
-      h('div', { class:'sec' }, 'Add a new'),
-      h('div', { class:'actions', style:'margin:0' },
-        h('button', { class:'btn', type:'button', onclick:() => { ui.addMenu = null; render(); const t = $('#addtext'); t.focus(); t.scrollIntoView({ block:'nearest' }); } }, 'Item'),
-        h('button', { class:'btn', type:'button', onclick:() => { ui.addMenu = 'section'; render(); } }, 'Section'),
-        h('button', { class:'btn', type:'button', onclick:() => { ui.addMenu = 'label'; render(); } }, 'Tag'),
-        h('button', { class:'link', type:'button', onclick:close }, 'Cancel')));
-  }
-  const isSec = ui.addMenu === 'section';
-  const inp = h('input', { type:'text', placeholder:isSec ? 'Section name (a room, an aisle...)' : 'Tag name (weekly, $$, favorite...)', 'aria-label':isSec ? 'New section name' : 'New tag name', autocomplete:'off' });
-  const go1 = () => {
-    if (isSec){
-      const v = inp.value.trim(); if (!v) return;
-      const g = makeGroup(v, []);
-      ui.addMenu = null; ui.editGroup = g.id; ui.editItem = null;
-      mutate(l.id, x => { x.groups.push(g); });
-      requestAnimationFrame(() => { const el = document.querySelector('section[data-gid="' + g.id + '"]'); if (el) el.scrollIntoView({ block:'center' }); });
-    } else {
-      const v = cleanLabel(inp.value); if (!v) return;
-      if (l.labels.some(x => x.toLowerCase() === v.toLowerCase())){ toast('That tag already exists.'); return; }
-      ui.addMenu = null; ui.editLabel = v;
-      mutate(l.id, x => { x.labels.push(v); });
-    }
-  };
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); go1(); } });
-  setTimeout(() => inp.focus(), 0);
-  return h('div', { class:'panel' },
-    h('div', { class:'sec' }, isSec ? 'New section' : 'New tag'), inp,
-    h('div', { class:'actions', style:'margin:0' },
-      h('button', { class:'btn primary', type:'button', onclick:go1 }, isSec ? 'Add section' : 'Add tag'),
-      h('button', { class:'btn', type:'button', onclick:() => { ui.addMenu = 'menu'; render(); } }, 'Back'),
-      h('button', { class:'link', type:'button', onclick:close }, 'Cancel')));
-}
-function labelPanel(l, nm){
-  const inp = h('input', { type:'text', value:nm, 'aria-label':'Tag name',
-    onchange:e => {
-      const v = cleanLabel(e.target.value);
-      if (!v || l.labels.some(x => x !== nm && x.toLowerCase() === v.toLowerCase())){ e.target.value = nm; return; }
-      ui.filter = new Set(); ui.addLabels = new Set(); ui.editLabel = v;
-      mutate(l.id, x => { const i = x.labels.indexOf(nm); if (i >= 0) x.labels[i] = v; x.groups.forEach(g => g.items.forEach(it => { it.l = (it.l || []).map(q => q === nm ? v : q); })); });
-    },
-    onkeydown:e => { if (e.key === 'Enter') e.target.blur(); } });
-  return h('div', { class:'panel' },
-    h('div', { class:'sec' }, 'Edit tag'),
-    h('div', { class:'addrow' }, inp,
-      h('button', { class:'ib del', type:'button', onmousedown:e => e.preventDefault(), 'aria-label':'Delete tag ' + nm,
-        onclick:() => {
-          ui.filter = new Set(); ui.addLabels = new Set(); ui.editLabel = null;
-          mutate(l.id, x => { x.labels = x.labels.filter(q => q !== nm); x.groups.forEach(g => g.items.forEach(it => { it.l = (it.l || []).filter(q => q !== nm); })); }, { undo:'Deleted tag ' + nm });
-        } }, '×'),
-      h('button', { class:'btn small primary', type:'button', onmousedown:e => e.preventDefault(),
-        onclick:() => { const a = document.activeElement; if (a && a.blur) a.blur(); ui.editLabel = null; render(); } }, 'Done')));
-}
-
-/* ---------- editing one item, long press, drag ---------- */
-function editItemLi(l, g, it, ii, single){
-  const li = h('li', { class:single ? 'editing' : '', 'data-iid':it.id });
-  li.append(h('div', { class:'erow' },
-    single
-      ? h('button', { class:'ib drag', type:'button', 'aria-label':'Drag to move this item', onpointerdown:ev => dragItem(ev, l, it, li) }, '≡')
-      : [
-          h('button', { class:'ib', type:'button', 'aria-label':'Move up', disabled:ii === 0,
-            onclick:() => mutate(l.id, x => swap(findGroup(x, g.id).items, ii, ii - 1)) }, '↑'),
-          h('button', { class:'ib', type:'button', 'aria-label':'Move down', disabled:ii === g.items.length - 1,
-            onclick:() => mutate(l.id, x => swap(findGroup(x, g.id).items, ii, ii + 1)) }, '↓')
-        ],
-    h('input', { type:'text', value:it.t, placeholder:l.main || 'Item', 'aria-label':'Item text',
-      onchange:e => { const v = e.target.value.trim(); if (v) mutate(l.id, x => { findItem(findGroup(x, g.id), it.id).t = v; }, { quiet:true }); else e.target.value = it.t; },
-      onkeydown:e => { if (e.key === 'Enter') e.target.blur(); } }),
-    h('button', { class:'ib del', type:'button', onmousedown:e => e.preventDefault(), 'aria-label':'Delete item',
-      onclick:() => { ui.editItem = null; mutate(l.id, x => { const gg = findGroup(x, g.id); gg.items = gg.items.filter(q => q.id !== it.id); }, { undo:'Deleted “' + it.t + '”' }); } }, '×')));
-  if (usesDet(l)) li.append(h('div', { class:'etags' }, l.cols.map((c, k) => h('input', { type:'text', value:xVal(it, k), placeholder:c, 'aria-label':c,
-    onchange:e => mutate(l.id, x => { const q = findItem(findGroup(x, g.id), it.id); if (q){ q.x = q.x || []; while (q.x.length < x.cols.length) q.x.push(''); q.x[k] = e.target.value.trim(); } }, { quiet:true }),
-    onkeydown:e => { if (e.key === 'Enter') e.target.blur(); } }))));
-  if (l.labels.length) li.append(h('div', { class:'etags' }, l.labels.map(nm => h('button', { class:'chip sm' + ((it.l || []).includes(nm) ? ' on' : ''), type:'button',
-    'aria-pressed':String((it.l || []).includes(nm)),
-    onclick:() => mutate(l.id, x => { const q = findItem(findGroup(x, g.id), it.id); q.l = q.l || []; const k = q.l.indexOf(nm); if (k < 0) q.l.push(nm); else q.l.splice(k, 1); }) }, nm))));
-  if (single) li.append(h('div', { class:'etags', style:'justify-content:flex-end' },
-    h('button', { class:'btn small primary', type:'button', onmousedown:e => e.preventDefault(),
-      onclick:() => { const a = document.activeElement; if (a && a.blur) a.blur(); ui.editItem = null; render(); } }, 'Done')));
-  return li;
-}
-
-function swallowClick(){
-  const stop = e => { e.preventDefault(); e.stopPropagation(); };
-  const drop = () => document.removeEventListener('click', stop, true);
-  document.addEventListener('click', stop, { capture:true, once:true });
-  document.addEventListener('pointerup', () => setTimeout(drop, 80), { once:true });
-  setTimeout(drop, 3000);
-}
-function longPress(el, fn){
-  let t = null, sx = 0, sy = 0;
-  const stop = () => { clearTimeout(t); t = null; };
-  el.addEventListener('pointerdown', e => {
-    if (e.button > 0 || e.target.closest('.link')) return;
-    stop(); sx = e.clientX; sy = e.clientY;
-    t = setTimeout(() => { t = null; swallowClick(); try{ if (navigator.vibrate) navigator.vibrate(12); }catch(_){} fn(); }, 480);
-  });
-  el.addEventListener('pointermove', e => { if (t && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) stop(); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => el.addEventListener(n, stop));
-  el.addEventListener('contextmenu', e => { e.preventDefault(); if (t){ stop(); fn(); } });
-}
-
-function beginDrag(e, kind, node, label, onDrop){
-  e.preventDefault();
-  const a = document.activeElement; if (a && a.blur && a !== document.body) a.blur();
-  const handle = e.currentTarget, main = $('#main');
-  try{ handle.setPointerCapture(e.pointerId); }catch(_){}
-  const r = node.getBoundingClientRect();
-  const ghost = h('div', { class:'ghost' }, label);
-  ghost.style.width = r.width + 'px'; ghost.style.left = r.left + 'px';
-  document.body.append(ghost);
-  document.body.classList.add('dragging-now');
-  node.classList.add('dragging');
-  if (kind === 'group') main.classList.add('secdrag');
-  let y = e.clientY, raf = 0, live = true;
-  const place = () => {
-    ghost.style.top = (y - 22) + 'px';
-    const el = document.elementFromPoint(r.left + r.width / 2, y);
-    if (!el) return;
-    if (kind === 'group'){
-      const box = el.closest('section.group[data-gid]');
-      if (box && box !== node){
-        const b = box.getBoundingClientRect();
-        main.insertBefore(node, y < b.top + b.height / 2 ? box : box.nextSibling);
+// Turn parsed Markdown into new-format lists of the chosen type. Returns { lists, notes } (notes explain anything trimmed).
+function markdownToLists(text, listType = 'checklist', kind = 'list') {
+  const notes = []; const lists = [];
+  for (const p of parseMarkdown(text)) {
+    const doc = createList({ listType, name: clip(p.name, LIMITS.name), description: p.desc, kind });
+    const maxF = LIST_TYPES[listType].maxFields;
+    const cols = p.cols.slice(0, maxF); if (p.cols.length > maxF) notes.push(`${p.name}: only the first ${maxF} columns were kept.`);
+    // widest row decides how many fields we need when the file has no columns: line
+    const widest = Math.max(0, ...p.groups.flatMap(g => g.items.map(i => i.values.length)));
+    const nFields = Math.min(maxF, Math.max(cols.length, widest));
+    for (let n = 0; n < nFields; n++) addField(doc, clip(cols[n] || `Column ${n + 1}`, LIMITS.fieldName), 'string', { multiline: false, maxLength: 1000 });
+    const names = new Map();
+    const tagFor = raw => { const n = clip(raw, LIMITS.tag); const k = n.toLowerCase();
+      if (!names.has(k)) { try { names.set(k, addTag(doc, n).id); } catch { names.set(k, null); notes.push(`${p.name}: the tag "${n}" could not be added.`); } } return names.get(k); };
+    p.labels.forEach(tagFor);
+    try {
+      for (const g of p.groups) {
+        if (g.name) addCategory(doc, g.name); else uncategorized(doc, true);
+        const cat = g.name ? doc.categories.find(c => c.name === g.name) : uncategorized(doc);
+        for (const it of g.items) {
+          const item = addItem(doc, clip(it.name, LIMITS.text), cat.id);
+          it.values.slice(0, nFields).forEach((v, n) => { if (v) item.values[doc.fields[n].id] = clip(v, 1000); });
+          for (const t of it.tags) { const id = tagFor(t); if (id && !item.tagIds.includes(id)) item.tagIds.push(id); }
+          if (it.done && (listType === 'task' || listType === 'checklist')) setChecked(doc, item.id, true);
+        }
       }
-      return;
-    }
-    const other = el.closest('li[data-iid]');
-    if (other){
-      if (other === node) return;
-      const b = other.getBoundingClientRect();
-      other.parentNode.insertBefore(node, y < b.top + b.height / 2 ? other : other.nextSibling);
-      return;
-    }
-    const box = el.closest('section.group[data-gid]');
-    if (box && (el.closest('.ghead') || el.closest('.emptysec') || !box.querySelector(':scope > ul'))){
-      let ul = box.querySelector(':scope > ul');
-      if (!ul){ const p = box.querySelector(':scope > .emptysec'); if (p) p.remove(); ul = h('ul'); box.append(ul); }
-      ul.insertBefore(node, ul.firstChild);
-    }
-  };
-  const loop = () => {
-    if (!live) return;
-    if (y < 90) window.scrollBy(0, -14); else if (y > window.innerHeight - 90) window.scrollBy(0, 14);
-    place(); raf = requestAnimationFrame(loop);
-  };
-  const finish = commit => {
-    if (!live) return;
-    live = false; cancelAnimationFrame(raf);
-    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel);
-    ghost.remove(); document.body.classList.remove('dragging-now'); main.classList.remove('secdrag'); node.classList.remove('dragging');
-    if (commit) onDrop(); else render();
-  };
-  const move = ev => { y = ev.clientY; };
-  const up = () => finish(true), cancel = () => finish(false);
-  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel);
-  loop();
+    } catch (e) { notes.push(`${p.name}: ${e.message}`); }
+    doc.categories = doc.categories.filter(c => c.items.length || c.name);   // drop an empty -- bucket
+    lists.push(doc);
+  }
+  return { lists, notes };
 }
-function dragItem(e, l, it, li){
-  beginDrag(e, 'item', li, it.t || 'Item', () => {
-    const box = li.closest('section.group[data-gid]');
-    if (!box){ render(); return; }
-    const gid = box.dataset.gid, nx = li.nextElementSibling, nid = nx && nx.dataset.iid;
-    mutate(l.id, x => {
-      const tg = findGroup(x, gid); if (!tg) return;
-      let item = null;
-      x.groups.forEach(q => { const k = q.items.findIndex(i => i.id === it.id); if (k >= 0) item = q.items.splice(k, 1)[0]; });
-      if (!item) return;
-      const k = nid ? tg.items.findIndex(i => i.id === nid) : -1;
-      if (k >= 0) tg.items.splice(k, 0, item); else tg.items.push(item);
+
+return {parseMarkdown,markdownToLists};
+})();
+const MOD_UI = (() => {
+// Small UI helpers: escaping, sheets, toast, long press, drag reorder.
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+let tt; function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), ms); }
+const hinted = new Set(); function hintOnce(key, msg) { if (hinted.has(key)) return; try { if (localStorage.getItem('hint.' + key)) return; localStorage.setItem('hint.' + key, '1'); } catch {} hinted.add(key); toast(msg, 4000); }
+
+// Bottom sheet. build(el, close) fills it. Returns close().
+function sheet(html, build) {
+  const root = $('#sheetRoot'); const back = document.createElement('div'); back.className = 'back';
+  back.innerHTML = `<div class="sheet" role="dialog">${html}</div>`; root.appendChild(back);
+  const close = () => back.remove();
+  back.addEventListener('pointerdown', e => { if (e.target === back) close(); });
+  build && build(back.firstChild, close); return close;
+}
+const closeAll = () => { $('#sheetRoot').innerHTML = ''; };
+// Ask for one line of text.
+function ask(title, value = '', { label = '', max = 50, multiline = false, ok = 'Save' } = {}) {
+  return new Promise(res => {
+    let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+    const close = sheet(`<h2>${esc(title)}</h2>${label ? `<label class="f">${esc(label)}</label>` : ''}${multiline ? '<textarea id="ai"></textarea>' : '<input id="ai" autocomplete="off">'}<div class="err-t" id="ae"></div><div class="row" style="margin-top:10px"><button class="grow" id="ac">Cancel</button><button class="grow primary" id="ao">${esc(ok)}</button></div>`, (el, c) => {
+      const i = $('#ai', el); i.value = value; setTimeout(() => i.focus(), 30);
+      $('#ac', el).onclick = () => { c(); fin(null); };
+      const go = () => { const v = i.value.trim(); if (!v) { $('#ae', el).textContent = 'This can\'t be empty.'; return; } if ([...v].length > max) { $('#ae', el).textContent = `Up to ${max} characters.`; return; } c(); fin(v); };
+      $('#ao', el).onclick = go; if (!multiline) i.onkeydown = e => { if (e.key === 'Enter') go(); };
     });
+    $('#sheetRoot').lastChild.addEventListener('pointerdown', e => { if (e.target.classList.contains('back')) fin(null); });
   });
 }
-function dragGroup(e, l, g, box){
-  beginDrag(e, 'group', box, g.name || 'Items', () => {
-    const nx = box.nextElementSibling, nid = nx && nx.dataset && nx.dataset.gid;
-    mutate(l.id, x => {
-      const k = x.groups.findIndex(q => q.id === g.id); if (k < 0) return;
-      const gg = x.groups.splice(k, 1)[0];
-      const j = nid ? x.groups.findIndex(q => q.id === nid) : -1;
-      if (j >= 0) x.groups.splice(j, 0, gg); else x.groups.push(gg);
-    });
-  });
-}
-function hintOnce(){
-  try{ if (localStorage.getItem('checklists.hint1')) return; localStorage.setItem('checklists.hint1', '1'); }catch(_){ return; }
-  toast('Tip: hold an item or a section name to edit it and drag it.');
+function confirmBox(title, body, ok = 'Delete', danger = true) {
+  return new Promise(res => sheet(`<h2>${esc(title)}</h2><p style="color:var(--muted)">${esc(body)}</p><div class="row"><button class="grow" id="cn">Cancel</button><button class="grow ${danger ? 'danger' : 'primary'}" id="cy">${esc(ok)}</button></div>`, (el, c) => {
+    $('#cn', el).onclick = () => { c(); res(false); }; $('#cy', el).onclick = () => { c(); res(true); };
+    $('#sheetRoot').lastChild.addEventListener('pointerdown', e => { if (e.target.classList.contains('back')) res(false); });
+  }));
 }
 
-function renderList(main, l){
-  const isTpl = !!l.tpl;
-  const edit = ui.edit;
-  const s = stats(l);
-  const checked = s.done;
-
-  main.append(h('header', { class:'top' },
-    h('button', { class:'btn small', type:'button', onclick:() => go('') }, '‹ Lists'),
-    edit
-      ? h('input', { class:'title', type:'text', value:l.name, 'aria-label':'Name',
-          onchange:e => { const v = e.target.value.trim(); if (v){ const ok = keyOf(l); mutate(l.id, x => { x.name = v; }, { quiet:true }); renameKey(ok, keyOf(l)); } else e.target.value = l.name; },
-          onkeydown:e => { if (e.key === 'Enter') e.target.blur(); } })
-      : h('h1', null, l.name),
-    h('button', { class:'btn small', type:'button', 'aria-pressed':String(isFav(l)), 'aria-label':isFav(l) ? 'Remove from favorites' : 'Add to favorites', onclick:() => toggleFav(l) }, isFav(l) ? '\u2605' : '\u2606'),
-    edit ? null : h('button', { class:'btn small', type:'button', 'aria-expanded':String(!!ui.addMenu),
-      'aria-label':'Add an item, section or tag', onclick:() => { ui.addMenu = ui.addMenu ? null : 'menu'; render(); } }, '＋'),
-    h('button', { class:'btn small' + (edit ? ' primary' : ''), type:'button', onmousedown:e => e.preventDefault(),
-      onclick:() => { const a = document.activeElement; if (a && a.blur && a !== document.body) a.blur(); ui.edit = !ui.edit; ui.editItem = null; ui.editGroup = null; ui.editLabel = null; ui.addMenu = null; ui.exportText = null; clearConfirm(); render(); } }, edit ? 'Done' : 'Edit')
-  ));
-  main.append(banner());
-  if (!edit && ui.addMenu) main.append(addPanel(l));
-  if (edit){
-    main.append(h('input', { type:'text', value:l.desc || '', placeholder:'Description (shows under the title)', 'aria-label':'Description', style:'margin-bottom:12px',
-      onchange:e => mutate(l.id, x => { x.desc = e.target.value.trim(); }, { quiet:true }),
-      onkeydown:e => { if (e.key === 'Enter') e.target.blur(); } }));
-  } else if (l.desc){
-    main.append(h('p', { class:'desc' }, l.desc));
-  }
-
-  if (isTpl){
-    main.append(
-      h('p', { class:'note' }, 'Template: saved in the ' + DIR_TPL + ' folder. Editing it does not touch lists you already made.'),
-      h('button', { class:'btn primary', type:'button', onclick:() => useTemplate(l) }, 'Start a list from this'));
-  } else if (s.total){
-    main.append(
-      h('div', { class:'note' }, s.done === s.total ? 'All ' + s.total + ' done' : s.done + ' of ' + s.total + ' done'),
-      h('div', { class:'bar' }, h('i', { style:'width:' + Math.round(100 * s.done / s.total) + '%' })));
-  }
-
-  if (!edit){
-    main.append(h('div', { class:'actions' },
-      h('button', { class:'btn', type:'button', disabled:!checked,
-        onclick:() => mutate(l.id, x => x.groups.forEach(g => g.items.forEach(i => { i.d = false; })), { undo:'Unchecked ' + checked + ' item' + (checked === 1 ? '' : 's') }) },
-        'Reset checks'),
-      h('button', { class:'btn', type:'button', disabled:!checked,
-        onclick:() => mutate(l.id, x => x.groups.forEach(g => { g.items = g.items.filter(i => !i.d); }), { undo:'Deleted ' + checked + ' checked item' + (checked === 1 ? '' : 's') }) },
-        'Delete checked'),
-      h('button', { class:'btn', type:'button', onclick:() => window.print() }, 'Print')));
-  }
-
-  const f = edit ? [] : [...ui.filter].filter(x => l.labels.includes(x));
-  const show = it => f.every(x => (it.l || []).includes(x));
-  if (!edit && l.labels.length){
-    main.append(h('div', { class:'chips' },
-      l.labels.map(nm => {
-        const c = h('button', { class:'chip' + (ui.filter.has(nm) ? ' on' : '') + (ui.editLabel === nm ? ' editing' : ''), type:'button', 'aria-pressed':String(ui.filter.has(nm)),
-          onclick:() => { if (ui.filter.has(nm)) ui.filter.delete(nm); else ui.filter.add(nm); render(); } }, nm);
-        longPress(c, () => { ui.editLabel = nm; ui.addMenu = null; render(); });
-        return c;
-      }),
-      f.length ? h('button', { class:'link', type:'button', onclick:() => { ui.filter = new Set(); render(); } }, 'Clear') : null));
-    if (ui.editLabel && l.labels.includes(ui.editLabel)) main.append(labelPanel(l, ui.editLabel));
-  }
-  const visible = l.groups.filter(g => edit || (f.length ? g.items.some(i => show(i) || i.id === ui.editItem) : (g.items.length || g.name)));   // named sections stay visible while empty
-  if (!edit && !s.total && !l.groups.some(g => g.name)){
-    main.append(h('p', { class:'note', style:'margin-top:18px' }, 'Nothing here yet. Add an item below.'));
-  } else if (!edit && f.length && !visible.length){
-    main.append(h('p', { class:'note', style:'margin-top:18px' }, 'No items have all of those labels.'));
-  }
-  const showHeads = l.groups.length > 1 || l.groups.some(g => g.name);
-
-  if (!edit && (l.main || usesDet(l)) && visible.length) main.append(h('div', { class:'colhead' }, h('span', null, l.main || ''), usesDet(l) ? detsEl(l, l.cols) : null));
-  visible.forEach(g => {
-    const gi = l.groups.indexOf(g);
-    const gDone = g.items.filter(i => i.d).length;
-    const ck = l.id + ':' + g.id;
-    const isCollapsed = !edit && !ui.printing && ui.collapsed.has(ck) && ui.editGroup !== g.id;
-    const box = h('section', { class:'group', 'data-gid':g.id });
-
-    if (edit && showHeads){
-      box.append(h('div', { class:'ghead' },
-        h('button', { class:'ib', type:'button', 'aria-label':'Move section up', disabled:gi === 0,
-          onclick:() => mutate(l.id, x => swap(x.groups, gi, gi - 1)) }, '↑'),
-        h('button', { class:'ib', type:'button', 'aria-label':'Move section down', disabled:gi === l.groups.length - 1,
-          onclick:() => mutate(l.id, x => swap(x.groups, gi, gi + 1)) }, '↓'),
-        h('input', { type:'text', value:g.name, placeholder:'Section name', 'aria-label':'Section name',
-          onchange:e => { mutate(l.id, x => { findGroup(x, g.id).name = e.target.value.trim(); }, { quiet:true }); syncAddBar(lists.get(l.id)); },
-          onkeydown:e => { if (e.key === 'Enter') e.target.blur(); } }),
-        l.groups.length > 1
-          ? h('button', { class:'ib del', type:'button', onmousedown:e => e.preventDefault(), 'aria-label':'Delete section',
-              onclick:() => {
-                mutate(l.id, x => { x.groups = x.groups.filter(q => q.id !== g.id); }, { undo:'Deleted section' });
-              } }, '×')
-          : null));
-    } else if (!edit && showHeads && ui.editGroup === g.id){
-      box.append(h('div', { class:'ghead editing' },
-        h('button', { class:'ib drag', type:'button', 'aria-label':'Drag to move this section', onpointerdown:ev => dragGroup(ev, l, g, box) }, '≡'),
-        h('input', { type:'text', value:g.name, placeholder:'Section name', 'aria-label':'Section name',
-          onchange:e => { mutate(l.id, x => { findGroup(x, g.id).name = e.target.value.trim(); }, { quiet:true }); syncAddBar(lists.get(l.id)); },
-          onkeydown:e => { if (e.key === 'Enter') e.target.blur(); } }),
-        l.groups.length > 1
-          ? h('button', { class:'ib del', type:'button', onmousedown:e => e.preventDefault(), 'aria-label':'Delete section',
-              onclick:() => { ui.editGroup = null; mutate(l.id, x => { x.groups = x.groups.filter(q => q.id !== g.id); }, { undo:'Deleted section' }); } }, '×')
-          : null,
-        h('button', { class:'btn small primary', type:'button', onmousedown:e => e.preventDefault(),
-          onclick:() => { const a = document.activeElement; if (a && a.blur) a.blur(); ui.editGroup = null; render(); } }, 'Done')));
-    } else if (!edit && showHeads){
-      const gn = h('button', { class:'gname', type:'button', 'aria-expanded':String(!isCollapsed),
-        onclick:() => { if (ui.collapsed.has(ck)) ui.collapsed.delete(ck); else ui.collapsed.add(ck); render(); } },
-        (ui.printing ? '' : isCollapsed ? '▸ ' : '▾ ') + (g.name || 'Items'));
-      longPress(gn, () => { ui.editGroup = g.id; ui.editItem = null; render(); });
-      box.append(h('div', { class:'ghead' },
-        gn,
-        h('span', { class:'cnt' }, gDone + '/' + g.items.length),
-        gDone ? h('button', { class:'link', type:'button',
-          onclick:() => mutate(l.id, x => findGroup(x, g.id).items.forEach(i => { i.d = false; }), { undo:'Unchecked ' + (g.name || 'section') }) }, 'Reset') : null));
-    }
-
-    if (!isCollapsed){
-      if (!edit && !g.items.length && !f.length) box.append(h('p', { class:'note emptysec' }, 'Nothing here yet.'));
-      else box.append(h('ul', null, (edit ? g.items : g.items.filter(i => show(i) || i.id === ui.editItem)).map((it, ii) => {
-        if (edit || ui.editItem === it.id) return editItemLi(l, g, it, ii, !edit);
-        const li = h('li', { class:it.d ? 'done' : '', 'data-iid':it.id }, h('label', { class:'row' },
-          h('input', { type:'checkbox', checked:it.d,
-            onchange:() => mutate(l.id, x => { const q = findItem(findGroup(x, g.id), it.id); if (q) q.d = !q.d; }) }),
-          h('span', { class:'box' }),
-          h('span', { class:'txt' }, it.t, it.l && it.l.length ? h('span', { class:'tags' }, it.l.map(x => h('span', { class:'tag' }, x))) : null),
-          usesDet(l) && l.cols.some((c, k) => xVal(it, k)) ? detsEl(l, l.cols.map((c, k) => xVal(it, k))) : null));
-        longPress(li, () => { const a = document.activeElement; if (a && a.blur) a.blur(); ui.editItem = it.id; ui.editGroup = null; render(); });
-        return li;
-      })));
-      if (edit && !g.items.length) box.append(h('p', { class:'note' }, 'No items in this section.'));
-    }
-    main.append(box);
+// Long press: 480ms, cancelled by moving more than 10px. The click that follows a long press is swallowed.
+function longPress(root, selector, fn, ms = 480) {
+  let timer = null, sx = 0, sy = 0, fired = false, pressed = null;
+  root.addEventListener('pointerdown', e => {
+    const el = e.target.closest(selector); if (!el || e.target.closest('[data-nolp]')) return; fired = false; sx = e.clientX; sy = e.clientY;
+    clearTimeout(timer); timer = setTimeout(() => { fired = true; pressed = el; fn(el, e); }, ms);
   });
+  const stop = () => clearTimeout(timer);
+  root.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 10) stop(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => root.addEventListener(t, stop));
+  // the click that follows a long press may land on the sheet it opened; make sure the flag never outlives that moment
+  root.addEventListener('pointerup', () => setTimeout(() => { fired = false; }, 350));
+  root.addEventListener('click', e => { if (!fired) return; const hit = pressed && e.target.closest && e.target.closest(selector) === pressed; fired = false; if (hit) { e.stopPropagation(); e.preventDefault(); } }, true);
+  root.addEventListener('contextmenu', e => { if (e.target.closest(selector)) e.preventDefault(); });
+}
 
-  if (edit){
-    const secName = h('input', { type:'text', placeholder:'New section (a room, an aisle...)', 'aria-label':'New section name' });
-    const addSec = () => {
-      const v = secName.value.trim(); if (!v) return;
-      mutate(l.id, x => { x.groups.push(makeGroup(v, [])); });
+// Drag reorder with a handle. onDrop(dragId, targetId, after) where target may be an item or a section drop zone.
+function dragReorder(root, { handle, rowSel, idAttr, zoneSel, onDrop }) {
+  root.addEventListener('pointerdown', e => {
+    const h = e.target.closest(handle); if (!h) return; const row = h.closest(rowSel); if (!row) return;
+    e.preventDefault(); const r = row.getBoundingClientRect(); const ghost = row.cloneNode(true); ghost.className += ' ghost-el';
+    ghost.style.width = r.width + 'px'; ghost.style.left = r.left + 'px'; ghost.style.top = r.top + 'px'; document.body.appendChild(ghost);
+    row.style.opacity = .3; const oy = e.clientY - r.top; let target = null, after = false; const line = document.createElement('div'); line.className = 'dropline';
+    const move = ev => {
+      ghost.style.top = (ev.clientY - oy) + 'px';
+      if (ev.clientY < 70) window.scrollBy(0, -14); else if (ev.clientY > innerHeight - 70) window.scrollBy(0, 14);
+      ghost.style.display = 'none'; const under = document.elementFromPoint(ev.clientX, ev.clientY); ghost.style.display = '';
+      const tr = under && under.closest(rowSel); line.remove(); target = null;
+      if (tr && tr !== row) { const b = tr.getBoundingClientRect(); after = ev.clientY > b.top + b.height / 2; target = tr; tr.parentNode.insertBefore(line, after ? tr.nextSibling : tr); }
+      else if (under && zoneSel && under.closest(zoneSel)) { const z = under.closest(zoneSel); target = z; after = true; z.appendChild(line); }
     };
-    secName.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); addSec(); } });
-    const kind = isTpl ? 'template' : 'list';
-    const lblNew = h('input', { type:'text', placeholder:'New label (weekly, $$, favorite...)', 'aria-label':'New label name' });
-    const addLbl = () => {
-      const v = cleanLabel(lblNew.value); if (!v) return;
-      if (l.labels.some(x => x.toLowerCase() === v.toLowerCase())){ toast('That label already exists.'); return; }
-      mutate(l.id, x => { x.labels.push(v); });
+    const up = () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      ghost.remove(); line.remove(); row.style.opacity = '';
+      if (target) onDrop(row.getAttribute(idAttr), target.getAttribute(idAttr), after, target.matches(rowSel));
     };
-    lblNew.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); addLbl(); } });
-    const lblBox = h('div', { class:'lblbox' },
-      h('h2', { class:'sec' }, 'Labels'),
-      l.labels.map((nm, i) => h('div', { class:'addrow' },
-        h('input', { type:'text', value:nm, 'aria-label':'Label name',
-          onchange:e => {
-            const v = cleanLabel(e.target.value);
-            if (!v || l.labels.some((x, j) => j !== i && x.toLowerCase() === v.toLowerCase())){ e.target.value = nm; return; }
-            ui.filter = new Set(); ui.addLabels = new Set();
-            mutate(l.id, x => { x.labels[i] = v; x.groups.forEach(g => g.items.forEach(it => { it.l = (it.l || []).map(q => q === nm ? v : q); })); });
-          },
-          onkeydown:e => { if (e.key === 'Enter') e.target.blur(); } }),
-        h('button', { class:'ib del', type:'button', onmousedown:e => e.preventDefault(), 'aria-label':'Delete label ' + nm,
-          onclick:() => {
-            ui.filter = new Set(); ui.addLabels = new Set();
-            mutate(l.id, x => { x.labels = x.labels.filter(q => q !== nm); x.groups.forEach(g => g.items.forEach(it => { it.l = (it.l || []).filter(q => q !== nm); })); }, { undo:'Deleted label ' + nm });
-          } }, '×'))),
-      h('div', { class:'addrow' }, lblNew, h('button', { class:'btn', type:'button', onclick:addLbl }, 'Add label')));
-    const colNew = h('input', { type:'text', placeholder:'New column (Qty, Store, Price...)', 'aria-label':'New column name' });
-    const addCol = () => {
-      const v = cleanLabel(colNew.value); if (!v) return;
-      if (l.cols.length >= MAXX){ toast('Up to 3 columns: the item plus 2 more.'); return; }
-      if (l.cols.some(x => x.toLowerCase() === v.toLowerCase())){ toast('That column already exists.'); return; }
-      mutate(l.id, x => { x.cols.push(v); });
-    };
-    colNew.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); addCol(); } });
-    const colBox = h('div', { class:'lblbox' }, h('h2', { class:'sec' }, 'Columns'),
-      h('p', { class:'note', style:'margin:0' }, 'Name column 1 (Ingredient, Task, Place...) and add up to 2 more columns, like Qty or Store.'),
-      h('input', { type:'text', value:l.main || '', placeholder:'Column 1 name (Item)', 'aria-label':'Column 1 name',
-        onchange:e => mutate(l.id, x => { x.main = cleanLabel(e.target.value); }),
-        onkeydown:e => { if (e.key === 'Enter') e.target.blur(); } }),
-      l.cols.map((nm, i) => h('div', { class:'addrow' },
-        h('input', { type:'text', value:nm, 'aria-label':'Column name',
-          onchange:e => { const v = cleanLabel(e.target.value); if (!v){ e.target.value = nm; return; } mutate(l.id, x => { x.cols[i] = v; }); },
-          onkeydown:e => { if (e.key === 'Enter') e.target.blur(); } }),
-        h('button', { class:'ib del', type:'button', onmousedown:e => e.preventDefault(), 'aria-label':'Delete column ' + nm,
-          onclick:() => {
-            mutate(l.id, x => { x.cols.splice(i, 1); x.groups.forEach(g => g.items.forEach(it => { if (it.x) it.x.splice(i, 1); })); }, { undo:'Deleted column ' + nm });
-          } }, '×'))),
-      l.cols.length < MAXX ? h('div', { class:'addrow' }, colNew, h('button', { class:'btn', type:'button', onclick:addCol }, 'Add column')) : null);
-    main.append(h('div', { class:'footer' }, colBox, lblBox,
-      h('div', { class:'addrow' }, secName, h('button', { class:'btn', type:'button', onclick:addSec }, 'Add section')),
-      isTpl ? null : h('button', { class:'btn', type:'button',
-        onclick:() => { addList(l.name, cloneGroups(l), true, l.labels, { desc:l.desc, main:l.main, cols:l.cols }); toast('Saved to ' + DIR_TPL + '. Find it on the home screen.'); } }, 'Save as template'),
-      h('button', { class:'btn', type:'button', onclick:() => { ui.exportText = exportText(l); render(); } }, 'Copy as text'),
-      ui.exportText != null ? exportPanel() : null,
-      h('button', { class:'btn danger', type:'button', onmousedown:e => e.preventDefault(),
-        onclick:() => {
-          const id = l.id, before = JSON.stringify(l);
-          lists.delete(id); persist(id); ui.edit = false; go('');
-          toast(isTpl ? 'Template deleted' : 'List deleted', () => { lists.set(id, normalize(id, JSON.parse(before))); persist(id); render(); });
-        } }, 'Delete ' + kind)));
-  }
-  if (!edit && l.groups.some(g => g.items.length)) hintOnce();
-}
-
-function exportText(l){
-  const out = [];
-  l.groups.forEach(g => {
-    if (g.name) out.push(g.name + ':');
-    g.items.forEach(i => out.push((i.d ? '[x] ' : '[ ] ') + i.t + xMd(i, l)));
-    out.push('');
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   });
-  return out.join('\n').trim();
-}
-function exportPanel(){
-  const ta = h('textarea', { readonly:true, 'aria-label':'List as text' });
-  ta.value = ui.exportText;
-  ta.addEventListener('focus', () => ta.select());
-  const btn = h('button', { class:'btn primary', type:'button',
-    onclick:async () => {
-      try{ await navigator.clipboard.writeText(ui.exportText); btn.textContent = 'Copied'; }
-      catch(e){ ta.focus(); ta.select(); btn.textContent = 'Select the text and copy it'; }
-    } }, 'Copy');
-  return h('div', { class:'panel' }, ta, btn);
 }
 
-/* ---------- add bar ---------- */
-let barSig = '';
-function renderAddTags(l){
-  const box = $('#addtags');
-  if (!l.labels.length){ box.hidden = true; box.replaceChildren(); return; }
-  box.hidden = false;
-  box.replaceChildren(...l.labels.map(nm => h('button', { class:'chip sm' + (ui.addLabels.has(nm) ? ' on' : ''), type:'button',
-    'aria-pressed':String(ui.addLabels.has(nm)),
-    onclick:() => { if (ui.addLabels.has(nm)) ui.addLabels.delete(nm); else ui.addLabels.add(nm); renderAddTags(l); } }, nm)));
-}
-function syncAddBar(l){
-  const bar = $('#addbar'), sel = $('#addgroup');
-  bar.hidden = false; renderAddTags(l);
-  bar.classList.toggle('multi', usesDet(l));
-  $('#addtext').placeholder = l.main || 'Add an item';
-  const ds = $('#adddets'), dk = l.id + '|' + l.cols.join('|');
-  if (ds.dataset.k !== dk){
-    ds.dataset.k = dk;
-    ds.replaceChildren(...l.cols.map(c => h('input', { type:'text', placeholder:c, autocomplete:'off', 'aria-label':c })));
-  }
-  const sig = l.id + '|' + l.groups.map(g => g.id + ':' + g.name).join('|');
-  if (sig !== barSig){
-    barSig = sig;
-    sel.replaceChildren(...l.groups.map(g => h('option', { value:g.id }, g.name || 'Items')));
-  }
-  const want = ui.lastGroup[l.id];
-  sel.value = l.groups.some(g => g.id === want) ? want : (l.groups[0] ? l.groups[0].id : '');
-  sel.hidden = l.groups.length < 2;
-}
-$('#addgroup').addEventListener('change', e => {
-  const id = currentId(); if (id) ui.lastGroup[id] = e.target.value;
-});
-$('#addbar').addEventListener('submit', e => {
-  e.preventDefault();
-  const id = currentId(), input = $('#addtext');
-  const text = input.value.trim();
-  if (!id || !text) return;
-  const sel = $('#addgroup'), dets = [...$('#adddets').querySelectorAll('input')];
-  let text2 = text, x = dets.map(d => d.value.trim());
-  if (!x.some(Boolean) && text.indexOf(' | ') > 0){
-    const p = text.split(' | ').map(v => v.trim()); text2 = p[0]; x = p.slice(1, 1 + MAXX);
-  }
-  mutate(id, l => {
-    if (!l.groups.length) l.groups.push(makeGroup('', []));
-    const g = findGroup(l, sel.value) || l.groups[0];
-    g.items.push({ id:uid(), t:text2, d:false, x:x.slice(0, l.cols.length), l:l.labels.filter(x => ui.addLabels.has(x)) });
-    ui.lastGroup[id] = g.id;
-  });
-  input.value = ''; dets.forEach(d => { d.value = ''; });
-  input.focus();
-});
+return {toast,hintOnce,esc,$,$$,sheet,closeAll,ask,confirmBox,longPress,dragReorder};
+})();
+const MOD_APP = (() => {
+const M = MOD_MODEL;
+const F = MOD_FILTERS;
+const { Store } = MOD_STORE;
+const S = MOD_STORAGE;
+const { markdownToLists } = MOD_MD;
+const { esc, $, $$, toast, hintOnce, sheet, ask, confirmBox, longPress, dragReorder, closeAll } = MOD_UI;
+const A = window.__app = { store: null, view: 'welcome', tab: 'list', doc: null, readOnly: false, filter: null, reorder: false, bulk: null, conflict: false, needPerm: false, saveT: null, saving: Promise.resolve() };
+const app = $('#app');
+const TYPE_ICON = { task: 'Task list', checklist: 'Checklist', rating: 'Rating list', dateTracker: 'Date tracker', ordered: 'Ordered list' };
 
-window.addEventListener('beforeprint', () => { if (currentId()){ ui.printing = true; render(); } });
-window.addEventListener('afterprint', () => { if (ui.printing){ ui.printing = false; render(); } });
-
-/* ---------- start ---------- */
-async function init(){
-  render();
-  let db = null, id = null;
-  try{
-    if (window.claude && typeof window.claude.use === 'function'){
-      db = await window.claude.use('db');
-      const user = await window.claude.use('user');
-      id = user ? await user.id() : null;
-    }
-  }catch(e){}
-  if (db && id){
-    mode = 'cloud';
-    col = db.collection('data/users/' + id);
-    subscribe();
-  } else {
-    mode = 'local';
-    loadSettingsLocal(); loadFsMeta(); loadLocal();
-    await fdInit();
-  }
+// ---------- boot ----------
+async function boot() {
+  
+  if (location.search.includes('demo')) return useAdapter(new S.MemoryAdapter(), true);
+  try { const a = await S.restoreFolder(); if (a) { A.needPerm = !(await a.ready(false)); return useAdapter(a); } } catch {}
   render();
 }
-init();
+async function useAdapter(adapter, seed) {
+  A.store = new Store(adapter);
+  if (seed) await seedDemo(adapter);
+  if (!A.needPerm) await A.store.scan();
+  A.view = 'home'; render();
+}
+async function seedDemo(adapter) {
+  const mk = (d) => adapter.write(d.kind === 'template' ? 'templates' : 'lists', M.fileNameFor(d), JSON.stringify(d));
+  const g = M.createList({ listType: 'checklist', name: 'Groceries', description: 'WinCo run' });
+  ['Produce', 'Dairy'].forEach(n => M.addCategory(g, n));
+  M.addItem(g, 'Apples', 'c00'); M.addItem(g, 'Milk', 'c01'); await mk(g);
+  await mk(M.createList({ listType: 'task', name: 'Weekend chores' }));
+}
+async function chooseFolder() {
+  try { const a = await S.pickFolder(); A.needPerm = false; await useAdapter(a); toast('Using folder: ' + a.label); }
+  catch (e) { if (e.name !== 'AbortError') toast('Could not open that folder.'); }
+}
+const rescan = async () => { await A.store.scan(); render(); };
+
+// ---------- saving ----------
+function mut(fn) { if (A.readOnly) return toast('This list was made by a newer version of the app, so it is read only.'); try { fn(); } catch (e) { toast(e.message); return false; } render(); queueSave(); return true; }
+function queueSave() { clearTimeout(A.saveT); A.saveT = setTimeout(() => A.flush(), 250); }
+A.flush = () => { clearTimeout(A.saveT); A.saving = A.saving.then(async () => {
+  if (!A.doc || A.conflict) return;
+  try { await A.store.save(A.doc); } catch (e) { if (e.code === 'CONFLICT') { A.conflict = true; render(); } else toast(e.message, 4000); }
+}); return A.saving; };
+
+// ---------- helpers ----------
+const fmtDate = s => { if (!s) return ''; const d = M.dueAtDate(s.length === 10 ? s : s); const o = { month: 'short', day: 'numeric' }; if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric'; return d.toLocaleDateString(undefined, o) + (s.length > 10 ? ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : ''); };
+const tagName = id => (A.doc.tags.find(t => t.id === id) || {}).name;
+function fieldText(f, v) { if (v === undefined || v === null || v === '') return ''; if (f.type === 'boolean') return v ? f.name : ''; if (f.type === 'dateTime') return `${f.name}: ${fmtDate(v)}`; if (f.type === 'string') return v; return `${f.name}: ${v}`; }
+const catLabel = c => c.name === null ? '--' : c.name;
+
+// ---------- render ----------
+function render() {
+  if (A.view === 'welcome') return renderWelcome();
+  if (A.view === 'home') return renderHome();
+  renderList();
+}
+function renderWelcome() {
+  const ok = S.folderPickerSupported();
+  app.innerHTML = `<div class="welcome"><h1>My Lists</h1><p>Your lists live as plain files in a folder you choose, such as one that Google Drive syncs.</p>
+    ${ok ? '<button class="primary" data-a="pick">Choose my folder</button>' : '<div class="banner err">This browser can\'t save to a folder. Use Chrome or Edge on a computer, or try the demo.</div>'}
+    <p><button class="ghost" data-a="demo">Try the demo</button></p></div>`;
+}
+function banners() {
+  let h = '';
+  if (A.needPerm) h += `<div class="banner">The browser needs you to allow folder access again. <button data-a="perm">Allow</button></div>`;
+  const s = A.store; if (s && s.conflicts.length) h += `<div class="banner">Sync conflict copies found (${s.conflicts.length}): ${esc(s.conflicts.map(c => c.name).join(', '))}. Nothing was deleted; open them in your folder to decide which to keep.</div>`;
+  if (s && s.problems.length) h += `<div class="banner err">${s.problems.length} file(s) could not be opened and were left alone: ${esc(s.problems.map(p => p.name + ' (' + p.errors[0] + ')').join('; '))}</div>`;
+  return h;
+}
+function renderHome() {
+  const es = A.store.entries(A.tab);
+  app.innerHTML = `<div class="top"><h1>My Lists</h1><button class="ghost" data-a="settings" aria-label="Settings">⚙</button></div>${banners()}
+    <div class="tabs"><button data-a="tab" data-v="list" class="${A.tab === 'list' ? 'on' : ''}">My Lists</button><button data-a="tab" data-v="template" class="${A.tab === 'template' ? 'on' : ''}">My Templates</button></div>
+    <div class="row"><button data-a="import">Import</button><span class="grow"></span><button class="primary" data-a="new">+ Add New</button></div>
+    <div id="cards">${es.map(e => `<div class="lcard" data-card="${e.id}"><div class="t">${esc(e.title)}</div><div class="m"><span class="pill">${TYPE_ICON[e.listType]}</span>${e.count} item${e.count === 1 ? '' : 's'}${e.newer ? ' · newer version, read only' : ''}</div>${e.description ? `<div class="d">${esc(e.description)}</div>` : ''}</div>`).join('') || `<p class="hint">${A.tab === 'list' ? 'No lists yet. Tap + Add New.' : 'No templates yet. Tap + Add New, or save a list as a template.'}</p>`}</div>
+    ${es.length ? '<p class="hint">Hold a card for more options</p>' : ''}
+    <input type="file" id="fileIn" accept=".json,.md,.txt,text/markdown,text/plain,application/json" multiple hidden>`;
+}
+function renderList() {
+  const d = A.doc, f = A.filter, lt = d.listType; const view = F.viewOf(d, f);
+  const types = LT(); const canReorderItems = ['task', 'checklist', 'ordered'].includes(lt);
+  const filt = F.isDefaultFilter(d, f) ? '' : '<button class="chip" data-a="fclear">Clear filters</button>';
+  let chips = '';
+  if (lt === 'task') chips += [['done', 'Done'], ['notDone', 'Not Done'], ['pastDue', 'Past Due'], ['doToday', 'Do Today']].map(([v, l]) => `<button class="chip ${f.status === v ? 'on' : ''}" data-a="fstatus" data-v="${v}">${l}</button>`).join('');
+  if (lt === 'checklist') chips += [['checked', 'Checked'], ['unchecked', 'Unchecked']].map(([v, l]) => `<button class="chip ${f.check === v ? 'on' : ''}" data-a="fcheck" data-v="${v}">${l}</button>`).join('');
+  if (lt === 'rating') chips += `<select data-a="rop" style="width:auto"><option value="">Any rating</option>${['=', '>=', '<=', '>', '<'].map(o => `<option ${f.rating && f.rating.op === o ? 'selected' : ''}>${o}</option>`).join('')}</select><select data-a="rval" style="width:auto">${[1, 2, 3, 4, 5].map(n => `<option ${((f.rating && f.rating.value) || 3) === n ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="chip ${f.unrated ? 'on' : ''}" data-a="funrated">Unrated</button>`;
+  if (lt === 'dateTracker') chips += `<select data-a="dop" style="width:auto"><option value="">Any date</option>${['=', '>=', '<=', '>', '<'].map(o => `<option ${f.date && f.date.op === o ? 'selected' : ''}>${o}</option>`).join('')}</select><input type="date" data-a="dval" value="${f.date ? f.date.value : ''}" style="width:auto">`;
+  chips += d.tags.map(t => `<button class="chip tag ${f.tags.has(t.id) ? 'on' : ''}" data-a="ftag" data-v="${t.id}">${esc(t.name)}</button>`).join('');
+  const body = view.map(v => v.flat ? `<div class="secbody">${v.items.map(i => itemHtml(i, null)).join('') || emptyMsg()}</div>`
+    : (v.items.length === 0 && v.total > 0) ? '' : sectionHtml(v, canReorderItems)).join('');
+  const shown = view.reduce((n, v) => n + v.items.length, 0);
+  app.innerHTML = `<div class="top"><button class="ghost" data-a="back" aria-label="Back">←</button><h1>${esc(d.name)}</h1><button class="ghost" data-a="lmenu" aria-label="Menu">⋮</button></div>${banners()}
+    ${A.conflict ? '<div class="banner err">This list changed somewhere else, so your latest edits were not saved. <button data-a="reloadList">Reload it</button></div>' : ''}
+    ${A.readOnly ? '<div class="banner">Made by a newer version of the app. Read only.</div>' : ''}
+    ${d.description ? `<div class="hint" style="text-align:left;margin:0 0 6px">${esc(d.description)}</div>` : ''}
+    ${A.reorder ? '<div class="banner">Reorder mode: drag the ≡ handles. <button data-a="reorder">Done</button></div>' : ''}
+    <div class="filters">${chips}${filt}</div>
+    <div id="body">${body}${shown === 0 && d.categories.some(c => c.items.length) ? emptyMsg() : ''}</div>
+    ${A.bulk ? bulkBar() : addRow()}`;
+}
+const LT = () => M.LIST_TYPES[A.doc.listType];
+const emptyMsg = () => '<p class="hint">Nothing matches these filters.</p>';
+function addRow() {
+  const cats = A.doc.categories.filter(c => c.name !== null);
+  return `<div class="addrow"><input id="newItem" placeholder="Add an item" maxlength="1000" autocomplete="off">${cats.length ? `<select id="newCat" style="width:auto"><option value="">--</option>${cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>` : ''}<button class="primary" data-a="additem">Add</button></div>`;
+}
+function bulkBar() { return `<div class="addrow" style="position:sticky;bottom:8px"><span class="grow">${A.bulk.size} selected</span><button data-a="bulkact">Actions</button><button data-a="bulkdone">Done</button></div>`; }
+function sectionHtml(v, canReorderItems) {
+  const c = v.category; const lt = A.doc.listType;
+  return `<div class="secwrap" data-cid="${c.id}"><div class="sec" data-cat="${c.id}">${A.reorder ? '<span class="handle sh">≡</span>' : ''}<span class="n">${esc(catLabel(c))}</span><span class="cnt">${v.items.length}${v.items.length !== v.total ? ' of ' + v.total : ''}</span></div>
+    <div class="secbody" data-id="${c.id}">${v.items.map((i, n) => itemHtml(i, canReorderItems, lt === 'ordered' ? n + 1 : null)).join('')}</div></div>`;
+}
+function itemHtml(it, canReorder, num) {
+  const d = A.doc, lt = d.listType; const sel = A.bulk ? `<input type="checkbox" class="sel" data-a="bsel" data-id="${it.id}" ${A.bulk.has(it.id) ? 'checked' : ''}>` : '';
+  const handle = A.reorder && canReorder ? '<span class="handle ih" data-nolp>≡</span>' : '';
+  let lead = '', sub = [];
+  if (lt === 'task' || lt === 'checklist') lead = `<button class="chk ${it.isChecked ? 'on' : ''}" data-a="chk" data-id="${it.id}" data-nolp aria-label="${it.isChecked ? 'Uncheck' : 'Check'} ${esc(it.name)}">${it.isChecked ? '✓' : ''}</button>`;
+  if (num) lead = `<span class="num">${num}.</span>`;
+  if (lt === 'task') {
+    if (it.dueAt) { const late = !it.isChecked && M.dueAtDate(it.dueAt) < new Date(); sub.push(`<span class="${late ? 'late' : ''}">Due ${fmtDate(it.dueAt)}${late ? ' (past due)' : ''}</span>`); }
+    if (it.duration) sub.push(`${it.duration} min`);
+  }
+  if (lt === 'dateTracker') sub.push(it.date ? fmtDate(it.date) : 'No date yet');
+  d.fields.forEach(f => { const t = fieldText(f, it.values[f.id]); if (t) sub.push(esc(t)); });
+  const stars = lt === 'rating' ? `<div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-a="star" data-id="${it.id}" data-v="${n}" data-nolp class="${it.rating >= n ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</div>` : '';
+  const tags = it.tagIds.map(t => tagName(t)).filter(Boolean).map(n => `<span class="tg">${esc(n)}</span>`).join('');
+  return `<div class="item ${it.isChecked ? 'done' : ''}" data-id="${it.id}">${sel}${handle}${lead}<div class="body"><div class="nm">${esc(it.name)}</div>${sub.length ? `<div class="sub">${sub.join(' · ')}</div>` : ''}${stars}${tags ? `<div>${tags}</div>` : ''}</div></div>`;
+}
+
+// ---------- open / close lists ----------
+async function openList(id) {
+  try { const { doc, readOnly } = await A.store.open(id); A.doc = doc; A.readOnly = readOnly; A.filter = F.emptyFilter(doc); A.reorder = false; A.bulk = null; A.conflict = false; A.view = 'list'; history.pushState({ l: id }, ''); render(); window.scrollTo(0, 0); hintOnce('item', 'Hold an item or section to edit it'); }
+  catch (e) { toast('Could not open that list: ' + e.message, 4000); }
+}
+async function goHome() { await A.flush(); A.doc = null; A.view = 'home'; await A.store.scan(); render(); }
+window.addEventListener('popstate', () => { if (A.view === 'list') goHome(); });
+async function reloadList() { const id = A.doc.id; A.conflict = false; await A.store.scan(); await openList(id); history.back(); }
+
+// ---------- click handling ----------
+app.addEventListener('click', async e => {
+  const el = e.target.closest('[data-a],[data-card]'); if (!el) return;
+  if (el.dataset.card) return openList(el.dataset.card);
+  const a = el.dataset.a, v = el.dataset.v, id = el.dataset.id; const d = A.doc, f = A.filter;
+  switch (a) {
+    case 'pick': return chooseFolder();
+    case 'demo': return useAdapter(new S.MemoryAdapter(), true);
+    case 'perm': { if (await A.store.adapter.ready(true)) { A.needPerm = false; await A.store.scan(); render(); } return; }
+    case 'tab': A.tab = v; return render();
+    case 'settings': return settingsSheet();
+    case 'new': return newSheet();
+    case 'import': return $('#fileIn').click();
+    case 'back': return history.length > 1 ? history.back() : goHome();
+    case 'reloadList': return reloadList();
+    case 'lmenu': return listMenu();
+    case 'fstatus': f.status = f.status === v ? null : v; return render();
+    case 'fcheck': f.check = f.check === v ? null : v; return render();
+    case 'ftag': f.tags.has(v) ? f.tags.delete(v) : f.tags.add(v); return render();
+    case 'funrated': F.setUnratedFilter(f, !f.unrated); return render();
+    case 'fclear': A.filter = F.emptyFilter(d); return render();
+    case 'chk': { const it = M.findItem(d, id).item; return mut(() => M.setChecked(d, id, !it.isChecked)); }
+    case 'star': { const it = M.findItem(d, id).item; const n = Number(v); return mut(() => M.setRating(d, id, it.rating === n ? null : n)); }
+    case 'additem': return addItemFromRow();
+    case 'reorder': A.reorder = !A.reorder; return render();
+    case 'bsel': A.bulk.has(id) ? A.bulk.delete(id) : A.bulk.add(id); return renderKeepScroll();
+    case 'bulkdone': A.bulk = null; return render();
+    case 'bulkact': return bulkSheet();
+  }
+});
+const renderKeepScroll = () => { const y = scrollY; render(); scrollTo(0, y); };
+app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'newItem') addItemFromRow(); });
+app.addEventListener('change', async e => {
+  const t = e.target; const a = t.dataset.a; const f = A.filter;
+  if (t.id === 'fileIn') return importFiles([...t.files]);
+  if (a === 'rop' || a === 'rval') { const op = $('[data-a=rop]').value; if (!op) F.setRatingFilter(f, null); else F.setRatingFilter(f, { op, value: Number($('[data-a=rval]').value) }); render(); }
+  if (a === 'dop' || a === 'dval') { const op = $('[data-a=dop]').value, val = $('[data-a=dval]').value; f.date = op && val ? { op, value: val } : null; if (op && !val) { render(); $('[data-a=dop]').value = op; } else render(); }
+});
+function addItemFromRow() {
+  const i = $('#newItem'), c = $('#newCat'); const name = i.value.trim(); if (!name) return;
+  const ok = mut(() => M.addItem(A.doc, name, c && c.value ? c.value : null)); if (ok) { $('#newItem').focus(); }
+}
+
+// long press on item or section, drag reorder
+longPress(app, '.item', el => { if (A.bulk || A.view !== 'list') return; itemSheet(el.dataset.id); });
+longPress(app, '.sec', el => { if (A.view !== 'list' || A.reorder) return; sectionSheet(el.dataset.cat); });
+longPress(app, '.lcard', el => cardSheet(el.dataset.card));
+dragReorder(app, { handle: '.ih', rowSel: '.item', idAttr: 'data-id', zoneSel: '.secbody', onDrop: (drag, target, after, isRow) => mut(() => {
+  const dest = isRow ? M.findItem(A.doc, target) : null; const catId = isRow ? dest.cat.id : target;
+  if (isRow) M.moveItem(A.doc, drag, catId, dest.index + (after ? 1 : 0) - (M.findItem(A.doc, drag).cat.id === catId && M.findItem(A.doc, drag).index < dest.index ? 1 : 0));
+  else M.moveItem(A.doc, drag, catId, 1e9);
+}) });
+dragReorder(app, { handle: '.sh', rowSel: '.secwrap', idAttr: 'data-cid', onDrop: (drag, target, after) => mut(() => {
+  let to = A.doc.categories.findIndex(c => c.id === target) + (after ? 1 : 0); const from = A.doc.categories.findIndex(c => c.id === drag); if (from < to) to--; M.moveCategory(A.doc, drag, to);
+}) });
+
+// ---------- sheets ----------
+function settingsSheet() {
+  const ad = A.store.adapter;
+  sheet(`<h2>Settings</h2><p style="color:var(--muted)">Storage: <b>${esc(ad.label)}</b>${ad.persistent ? '' : '<br>This is a demo. Nothing is saved.'}</p><div class="menu"><button data-m="reload">Reload from folder</button>${S.folderPickerSupported() ? '<button data-m="pick">Choose a different folder</button>' : ''}<button data-m="close">Close</button></div>`, (el, close) => {
+    el.onclick = async e => { const m = e.target.dataset.m; if (!m) return; close(); if (m === 'reload') { await rescan(); toast('Reloaded'); } if (m === 'pick') chooseFolder(); };
+  });
+}
+function cardSheet(id) {
+  const e = A.store.index.get(id);
+  sheet(`<h2>${esc(e.title)}</h2><div class="menu">${e.kind === 'template' ? '<button data-m="from">Create a list from this template</button>' : ''}<button data-m="open">Open</button><button data-m="info">List info</button><button class="danger" data-m="del">Delete</button></div>`, (el, close) => {
+    el.onclick = async ev => { const m = ev.target.dataset.m; if (!m) return; close();
+      if (m === 'open') openList(id);
+      if (m === 'info') { await openList(id); infoSheet(); }
+      if (m === 'from') fromTemplateSheet(id);
+      if (m === 'del' && await confirmBox(`Delete "${e.title}"?`, 'The file is removed from your folder. This can\'t be undone here.')) { await A.store.remove(id); render(); toast('Deleted'); } };
+  });
+}
+function newSheet() {
+  const tpls = A.tab === 'list' ? A.store.entries('template') : [];
+  sheet(`<h2>New ${A.tab === 'list' ? 'list' : 'template'}</h2>
+    ${tpls.length ? `<label class="f">Start from</label><select id="nt"><option value="">Blank list</option>${tpls.map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}</select>` : ''}
+    <label class="f">Type</label><select id="ntype">${Object.entries(M.LIST_TYPES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select>
+    <label class="f">Name</label><input id="nn" maxlength="50" autocomplete="off"><label class="f">Description (optional)</label><textarea id="nd" maxlength="1000"></textarea>
+    <div class="err-t" id="ne"></div><div class="row"><button class="grow" id="nc">Cancel</button><button class="grow primary" id="no">Create</button></div>`, (el, close) => {
+    const tsel = $('#nt', el); if (tsel) tsel.onchange = () => { $('#ntype', el).disabled = !!tsel.value; if (tsel.value) $('#nn', el).value = A.store.index.get(tsel.value).title; };
+    $('#nc', el).onclick = close;
+    $('#no', el).onclick = async () => { try {
+      let doc; const tid = tsel && tsel.value;
+      if (tid) { const { doc: t } = await A.store.open(tid); doc = M.listFromTemplate(t, { name: $('#nn', el).value.trim() }); M.validateDoc(doc); }
+      else doc = M.createList({ listType: $('#ntype', el).value, name: $('#nn', el).value, description: $('#nd', el).value, kind: A.tab });
+      if (!doc.name.trim()) throw new Error('A list needs a name.');
+      await A.store.save(doc); close(); await openList(doc.id); } catch (e) { $('#ne', el).textContent = e.message; } };
+    setTimeout(() => $('#nn', el).focus(), 30);
+  });
+}
+function fromTemplateSheet(id) {
+  const e = A.store.index.get(id);
+  sheet(`<h2>Create a list from "${esc(e.title)}"</h2><label class="f">Name</label><input id="fn" maxlength="50" value="${esc(e.title)}"><label class="f"><input type="checkbox" id="fc" style="width:auto"> Clear checks, ratings and dates</label><div class="err-t" id="fe"></div><div class="row"><button class="grow" id="fx">Cancel</button><button class="grow primary" id="fo">Create</button></div>`, (el, close) => {
+    $('#fx', el).onclick = close;
+    $('#fo', el).onclick = async () => { try { const { doc: t } = await A.store.open(id); const doc = M.listFromTemplate(t, { clearState: $('#fc', el).checked, name: $('#fn', el).value.trim() }); await A.store.save(doc); close(); A.tab = 'list'; await openList(doc.id); } catch (er) { $('#fe', el).textContent = er.message; } };
+  });
+}
+function listMenu() {
+  const d = A.doc, lt = d.listType; const mi = (m, t, c = '') => `<button class="${c}" data-m="${m}">${t}</button>`;
+  sheet(`<h2>${esc(d.name)}</h2><div class="menu">${mi('rename', 'Name and description')}${mi('addsec', 'Add section')}${mi('tags', 'Tags')}${mi('fields', 'Custom fields')}
+    ${lt === 'rating' ? mi('rview', `View: ${d.settings.view === 'allTime' ? 'All time (one list)' : 'By section'}. Tap to switch`) : ''}
+    ${lt === 'dateTracker' ? mi('dsort', `Sort: ${d.settings.sortDirection === 'oldestFirst' ? 'Oldest first' : 'Newest first'}. Tap to switch`) : ''}
+    ${mi('reorder', A.reorder ? 'Stop reordering' : 'Reorder by dragging')}${mi('bulk', 'Bulk edit')}
+    ${M.LIST_TYPES[lt].hasCheck ? mi('uncheck', 'Reset all checked') + mi('delchecked', 'Delete all checked', 'danger') : ''}
+    ${mi('print', 'Print')}${mi('info', 'List info')}${d.kind === 'list' ? mi('astpl', 'Save as template') : ''}${mi('del', 'Delete this ' + d.kind, 'danger')}</div>`, (el, close) => {
+    el.onclick = async e => { const m = e.target.dataset.m; if (!m) return; close();
+      if (m === 'rename') return renameSheet();
+      if (m === 'addsec') { const n = await ask('New section', '', { label: 'Name' }); if (n) mut(() => M.addCategory(d, n)); return; }
+      if (m === 'tags') return tagsSheet();
+      if (m === 'fields') return fieldsSheet();
+      if (m === 'rview') return mut(() => { d.settings.view = d.settings.view === 'allTime' ? 'byCategory' : 'allTime'; d.modifiedAt = M.nowIso(); });
+      if (m === 'dsort') return mut(() => { d.settings.sortDirection = d.settings.sortDirection === 'oldestFirst' ? 'newestFirst' : 'oldestFirst'; d.modifiedAt = M.nowIso(); });
+      if (m === 'reorder') { A.reorder = !A.reorder; return render(); }
+      if (m === 'bulk') { A.bulk = new Set(); return render(); }
+      if (m === 'uncheck') return mut(() => M.resetAllChecked(d));
+      if (m === 'delchecked') { if (await confirmBox('Delete all checked items?', 'They are removed from this list.')) mut(() => M.deleteAllChecked(d)); return; }
+      if (m === 'print') return window.print();
+      if (m === 'info') return infoSheet();
+      if (m === 'astpl') { const t = M.listFromTemplate(d, { clearState: true }); t.kind = 'template'; await A.flush(); await A.store.save(t); toast('Saved as a template'); return; }
+      if (m === 'del' && await confirmBox(`Delete "${d.name}"?`, 'The file is removed from your folder.')) { const id = d.id; clearTimeout(A.saveT); A.doc = null; await A.store.remove(id); A.view = 'home'; history.back(); await A.store.scan(); render(); }
+    };
+  });
+}
+async function renameSheet() {
+  const d = A.doc; const n = await ask('List name', d.name, { label: 'Name' }); if (!n) return;
+  mut(() => { d.name = n; d.modifiedAt = M.nowIso(); });
+  const desc = await ask('Description', d.description, { label: 'Optional, up to 1000 characters', max: 1000, multiline: true }).catch(() => null);
+  if (desc !== null) mut(() => { d.description = desc; d.modifiedAt = M.nowIso(); });
+}
+function infoSheet() {
+  const d = A.doc, e = A.store.index.get(d.id);
+  const kv = (l, v) => `<label class="f">${l}</label><div class="kv"><code>${esc(v)}</code><button data-copy="${esc(v)}">Copy</button></div>`;
+  sheet(`<h2>List info</h2>${kv('File name', e ? e.name : M.fileNameFor(d))}${kv('List id', d.id)}<p style="color:var(--muted)">Type: ${M.LIST_TYPES[d.listType].label}<br>Created ${esc(d.createdAt)}<br>Changed ${esc(d.modifiedAt)}<br>${M.allItems(d).length} of ${M.LIMITS.items} items</p>`, el => {
+    el.onclick = e => { const c = e.target.dataset.copy; if (c !== undefined) { navigator.clipboard && navigator.clipboard.writeText(c).then(() => toast('Copied'), () => toast('Could not copy')); } };
+  });
+}
+function sectionSheet(cid) {
+  const d = A.doc, c = M.findCategory(d, cid); if (!c) return;
+  sheet(`<h2>${esc(catLabel(c))}</h2><div class="menu">${c.name !== null ? '<button data-m="ren">Rename</button>' : ''}<button class="danger" data-m="del">Delete section${c.items.length ? ' and its ' + c.items.length + ' items' : ''}</button></div>`, (el, close) => {
+    el.onclick = async e => { const m = e.target.dataset.m; if (!m) return; close();
+      if (m === 'ren') { const n = await ask('Rename section', c.name, { label: 'Name' }); if (n) mut(() => M.renameCategory(d, cid, n)); }
+      if (m === 'del' && await confirmBox(`Delete "${catLabel(c)}"?`, c.items.length ? `${c.items.length} items in it will be deleted too.` : 'It is empty.')) mut(() => M.deleteCategory(d, cid)); };
+  });
+}
+function itemSheet(id) {
+  const d = A.doc, lt = d.listType; const found = M.findItem(d, id); if (!found) return; const it = found.item;
+  const fieldInput = f => { const v = it.values[f.id]; const val = v === undefined ? '' : v; const a = `data-fid="${f.id}"`; const vd = f.validation || {};
+    if (f.type === 'string') return vd.multiline ? `<textarea ${a}>${esc(val)}</textarea>` : `<input ${a} value="${esc(val)}">`;
+    if (f.type === 'enum') return `<select ${a}><option value=""></option>${(vd.options || []).map(o => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+    if (f.type === 'integer') return `<input ${a} type="number" step="1" value="${val}">`;
+    if (f.type === 'float') return `<input ${a} type="number" step="any" value="${val}">`;
+    if (f.type === 'boolean') return `<input ${a} type="checkbox" style="width:auto" ${val === true ? 'checked' : ''}>`;
+    return `<input ${a} type="datetime-local" value="${esc(String(val).slice(0, 16))}">`; };
+  const due = it.dueAt || '';
+  sheet(`<h2>Edit item</h2><label class="f">Name</label><textarea id="in" style="min-height:60px">${esc(it.name)}</textarea>
+    ${d.tags.length ? `<label class="f">Tags</label><div class="chiprow">${d.tags.map(t => `<button class="chip tag ${it.tagIds.includes(t.id) ? 'on' : ''}" data-tid="${t.id}">${esc(t.name)}</button>`).join('')}</div>` : ''}
+    ${lt === 'task' ? `<div class="grid2"><div><label class="f">Due date</label><input type="date" id="idd" value="${esc(due.slice(0, 10))}"></div><div><label class="f">Due time (optional)</label><input type="time" id="idt" value="${esc(due.length > 10 ? due.slice(11, 16) : '')}"></div></div><label class="f">Duration (minutes)</label><input type="number" id="idu" min="0" step="1" value="${it.duration ?? ''}">` : ''}
+    ${lt === 'dateTracker' ? `<label class="f">Date and time</label><div class="row"><input type="datetime-local" id="ida" class="grow" value="${esc((it.date || '').slice(0, 16))}"><button id="idn">Now</button></div>` : ''}
+    ${lt === 'rating' ? `<label class="f">Rating</label><select id="ir"><option value="">Unrated</option>${[1, 2, 3, 4, 5].map(n => `<option ${it.rating === n ? 'selected' : ''}>${n}</option>`).join('')}</select>` : ''}
+    ${d.fields.map(f => `<label class="f">${esc(f.name)}</label>${fieldInput(f)}`).join('')}
+    ${d.categories.length > 1 ? `<label class="f">Section</label><select id="ic">${d.categories.map(c => `<option value="${c.id}" ${c.id === found.cat.id ? 'selected' : ''}>${esc(catLabel(c))}</option>`).join('')}</select>` : ''}
+    <div class="err-t" id="ie"></div><div class="row"><button class="danger" id="ix">Delete</button><span class="grow"></span><button id="ic2">Cancel</button><button class="primary" id="is">Save</button></div>`, (el, close) => {
+    const tags = new Set(it.tagIds);
+    $$('[data-tid]', el).forEach(b => b.onclick = () => { const t = b.dataset.tid; tags.has(t) ? tags.delete(t) : tags.add(t); b.classList.toggle('on'); });
+    const idn = $('#idn', el); if (idn) idn.onclick = () => { $('#ida', el).value = M.localDateTime(); };
+    $('#ic2', el).onclick = close;
+    $('#ix', el).onclick = async () => { close(); if (await confirmBox('Delete this item?', it.name)) mut(() => M.deleteItem(d, id)); };
+    $('#is', el).onclick = () => {
+      const err = $('#ie', el); err.textContent = '';
+      const name = $('#in', el).value.trim(); if (!name) { err.textContent = 'The name can\'t be empty.'; return; }
+      if ([...name].length > M.LIMITS.text) { err.textContent = 'Names can be up to 1000 characters.'; return; }
+      const vals = {}; for (const f of d.fields) { const inp = $(`[data-fid="${f.id}"]`, el); const raw = f.type === 'boolean' ? inp.checked : inp.value; const r = M.coerceValue(f, f.type === 'boolean' && !raw ? 'false' : raw); if (!r.ok) { err.textContent = r.error; return; } vals[f.id] = r.value; }
+      let dueAt = null; if (lt === 'task') { const dd = $('#idd', el).value, dt = $('#idt', el).value; if (dt && !dd) { err.textContent = 'Add a due date to go with the time.'; return; } dueAt = dd ? (dt ? `${dd}T${dt}` : dd) : null; }
+      const dur = lt === 'task' ? $('#idu', el).value : ''; if (dur !== '' && !(Number.isInteger(Number(dur)) && Number(dur) >= 0)) { err.textContent = 'Duration must be a whole number of minutes.'; return; }
+      mut(() => {
+        const cur = M.findItem(d, id).item; cur.name = name; cur.tagIds = [...tags];
+        for (const f of d.fields) { if (vals[f.id] === undefined || (f.type === 'boolean' && vals[f.id] === false)) delete cur.values[f.id]; else cur.values[f.id] = vals[f.id]; }
+        if (lt === 'task') { cur.dueAt = dueAt; cur.duration = dur === '' ? null : Number(dur); }
+        if (lt === 'dateTracker') { const v = $('#ida', el).value; cur.date = v ? M.dateTrackerStored(v) : null; }
+        if (lt === 'rating') { const v = $('#ir', el).value; cur.rating = v ? Number(v) : null; }
+        cur.modifiedAt = M.nowIso(); d.modifiedAt = cur.modifiedAt;
+        const cc = $('#ic', el); if (cc && cc.value !== found.cat.id) M.moveItem(d, id, cc.value, 1e9);
+      }); close();
+    };
+  });
+}
+function tagsSheet() {
+  const d = A.doc;
+  sheet(`<h2>Tags</h2>${d.tags.map(t => `<div class="kv"><code>${esc(t.name)}</code><button data-r="${t.id}">Rename</button><button class="danger" data-x="${t.id}">Delete</button></div>`).join('') || '<p class="hint">No tags yet.</p>'}<div class="row" style="margin-top:10px"><input id="tn" maxlength="15" placeholder="New tag (up to 15 characters)" class="grow" style="flex:1"><button class="primary" id="ta">Add</button></div><div class="err-t" id="te"></div><button id="td" style="width:100%">Done</button>`, (el, close) => {
+    const again = () => { close(); tagsSheet(); };
+    $('#td', el).onclick = close;
+    $('#ta', el).onclick = () => { try { M.addTag(d, $('#tn', el).value); } catch (e) { $('#te', el).textContent = e.message; return; } render(); queueSave(); again(); };
+    $('#tn', el).onkeydown = e => { if (e.key === 'Enter') $('#ta', el).click(); };
+    el.onclick = async e => { const r = e.target.dataset.r, x = e.target.dataset.x;
+      if (r) { close(); const n = await ask('Rename tag', d.tags.find(t => t.id === r).name, { max: 15 }); if (n) mut(() => M.renameTag(d, r, n)); tagsSheet(); }
+      if (x) { close(); if (await confirmBox('Delete this tag?', 'It is removed from every item that uses it.')) mut(() => M.deleteTag(d, x)); tagsSheet(); } };
+  });
+}
+function fieldsSheet() {
+  const d = A.doc; const max = LT().maxFields;
+  sheet(`<h2>Custom fields</h2><p style="color:var(--muted)">${d.fields.length} of ${max} used</p>${d.fields.map((f, n) => `<div class="kv"><code>${esc(f.name)} (${f.type})</code><button data-u="${f.id}" ${n === 0 ? 'disabled' : ''}>↑</button><button data-e="${f.id}">Edit</button></div>`).join('')}
+    ${d.fields.length < max ? '<button id="fa" style="width:100%;margin-top:8px">Add a field</button>' : ''}<button id="fd" style="width:100%;margin-top:8px">Done</button>`, (el, close) => {
+    $('#fd', el).onclick = close; const fa = $('#fa', el); if (fa) fa.onclick = () => { close(); fieldEditor(null); };
+    el.onclick = e => { const u = e.target.dataset.u, ed = e.target.dataset.e; if (u) { close(); mut(() => M.moveField(d, u, d.fields.findIndex(f => f.id === u) - 1)); fieldsSheet(); } if (ed) { close(); fieldEditor(ed); } };
+  });
+}
+function fieldEditor(fid) {
+  const d = A.doc; const f = fid ? d.fields.find(x => x.id === fid) : null; const v = f ? f.validation : {};
+  sheet(`<h2>${f ? 'Edit field' : 'New field'}</h2><label class="f">Name</label><input id="fnm" maxlength="50" value="${esc(f ? f.name : '')}">
+    <label class="f">Type</label><select id="fty" ${f ? 'disabled' : ''}>${M.FIELD_TYPES.map(t => `<option ${f && f.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select><div id="fx"></div>
+    <div class="err-t" id="fe"></div><div class="row">${f ? '<button class="danger" id="fdl">Delete</button>' : ''}<span class="grow"></span><button id="fc">Cancel</button><button class="primary" id="fs">Save</button></div>`, (el, close) => {
+    const drawX = () => { const t = $('#fty', el).value; $('#fx', el).innerHTML = t === 'enum' ? `<label class="f">Options (one per line)</label><textarea id="fo">${esc((v.options || []).join('\n'))}</textarea>`
+      : t === 'string' ? `<label class="f">Max length (up to 1000)</label><input id="fml" type="number" value="${v.maxLength ?? 1000}"><label class="f"><input id="fmu" type="checkbox" style="width:auto" ${v.multiline ? 'checked' : ''}> Multiple lines</label>`
+      : (t === 'integer' || t === 'float') ? `<div class="grid2"><div><label class="f">Minimum</label><input id="fmin" type="number" step="any" value="${v.min ?? ''}"></div><div><label class="f">Maximum</label><input id="fmax" type="number" step="any" value="${v.max ?? ''}"></div></div>${t === 'float' ? `<label class="f">Decimals (1 to 6)</label><input id="fdc" type="number" value="${v.decimals ?? 2}">` : ''}` : ''; };
+    drawX(); $('#fty', el).onchange = drawX; $('#fc', el).onclick = close;
+    const dl = $('#fdl', el); if (dl) dl.onclick = async () => { close(); if (await confirmBox('Delete this field?', 'Its values are removed from every item.')) mut(() => M.deleteField(d, fid)); fieldsSheet(); };
+    $('#fs', el).onclick = () => { try {
+      const t = $('#fty', el).value; const val = {};
+      if (t === 'enum') { val.options = [...new Set($('#fo', el).value.split('\n').map(s => s.trim()).filter(Boolean))]; if (!val.options.length) throw new Error('Add at least one option.'); }
+      if (t === 'string') { val.maxLength = Math.max(1, Math.min(1000, Number($('#fml', el).value) || 1000)); val.multiline = $('#fmu', el).checked; }
+      if (t === 'integer' || t === 'float') { const mn = $('#fmin', el).value, mx = $('#fmax', el).value; if (mn !== '') val.min = Number(mn); else if (f) val.min = undefined; if (mx !== '') val.max = Number(mx); else if (f) val.max = undefined; if (mn !== '' && mx !== '' && Number(mn) > Number(mx)) throw new Error('Minimum is above maximum.'); }
+      if (t === 'float') val.decimals = Math.max(1, Math.min(6, Number($('#fdc', el).value) || 2));
+      Object.keys(val).forEach(k => val[k] === undefined && delete val[k]);
+      const name = $('#fnm', el).value;
+      if (f) { M.updateField(d, fid, { name, validation: val }); if (f.validation) Object.keys(f.validation).forEach(k => f.validation[k] === undefined && delete f.validation[k]); } else M.addField(d, name, t, val);
+      close(); render(); queueSave(); fieldsSheet(); } catch (e) { $('#fe', el).textContent = e.message; } };
+  });
+}
+function bulkSheet() {
+  const d = A.doc, ids = [...A.bulk]; if (!ids.length) return toast('Select some items first');
+  sheet(`<h2>${ids.length} selected</h2><div class="menu"><button data-m="mv">Move to a section</button>${d.tags.length ? '<button data-m="tagadd">Add a tag</button><button data-m="tagdel">Remove a tag</button>' : ''}<button class="danger" data-m="del">Delete</button></div>`, (el, close) => {
+    el.onclick = e => { const m = e.target.dataset.m; if (!m) return; close();
+      if (m === 'del') return confirmBox(`Delete ${ids.length} items?`, 'This can\'t be undone here.').then(ok => { if (ok) { mut(() => ids.forEach(i => M.deleteItem(d, i))); A.bulk = new Set(); render(); } });
+      const pick = (title, opts, fn) => sheet(`<h2>${title}</h2><div class="menu">${opts.map(o => `<button data-v="${o.id}">${esc(o.name)}</button>`).join('')}</div>`, (el2, c2) => { el2.onclick = ev => { const v = ev.target.dataset.v; if (v === undefined) return; c2(); mut(() => ids.forEach(i => fn(i, v))); A.bulk = new Set(); render(); }; });
+      if (m === 'mv') pick('Move to', d.categories.map(c => ({ id: c.id, name: catLabel(c) })), (i, v) => M.moveItem(d, i, v, 1e9));
+      if (m === 'tagadd') pick('Add tag', d.tags, (i, v) => M.toggleItemTag(d, i, v, true));
+      if (m === 'tagdel') pick('Remove tag', d.tags, (i, v) => M.toggleItemTag(d, i, v, false));
+    };
+  });
+}
+
+// ---------- import ----------
+async function importFiles(files) {
+  for (const file of files) {
+    const text = await file.text();
+    try {
+      if (/\.json$/i.test(file.name)) {
+        const doc = JSON.parse(text); const errs = M.validateDoc(doc);
+        if (errs.length) { toast(`${file.name}: ${errs[0]}`, 5000); continue; }
+        if (A.store.index.has(doc.id)) { doc.id = M.uuid(); doc.name = M.clip(doc.name + ' (copy)', M.LIMITS.name); }
+        if (doc.kind !== A.tab) doc.kind = A.tab;
+        await A.store.save(doc); toast(`Imported ${doc.name}`);
+      } else {
+        const type = await pickType(file.name); if (!type) continue;
+        const { lists, notes } = markdownToLists(text, type, A.tab);
+        if (!lists.length) { toast('Nothing to import in that file.'); continue; }
+        for (const l of lists) await A.store.save(l);
+        toast(`Imported ${lists.map(l => l.name).join(', ')}${notes.length ? '. ' + notes[0] : ''}`, 4500);
+      }
+    } catch (e) { toast(`${file.name}: ${e.message}`, 5000); }
+  }
+  await A.store.scan(); render();
+}
+const pickType = name => new Promise(res => sheet(`<h2>Import ${esc(name)}</h2><p style="color:var(--muted)">What kind of list is this?</p><div class="menu">${Object.entries(M.LIST_TYPES).map(([k, v]) => `<button data-t="${k}">${v.label}</button>`).join('')}<button id="pc">Cancel</button></div>`, (el, close) => {
+  el.onclick = e => { const t = e.target.dataset.t; if (t || e.target.id === 'pc') { close(); res(t || null); } };
+  $('#sheetRoot').lastChild.addEventListener('pointerdown', e => { if (e.target.classList.contains('back')) res(null); });
+}));
+
+boot();
+
+
 })();
 </script>
-</body>
-</html>
+</body></html>
