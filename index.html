@@ -909,7 +909,7 @@ function renderList() {
     ${A.reorder ? '<div class="banner">Reorder mode: drag the ≡ handles. <button data-a="reorder">Done</button></div>' : ''}
     <div class="filters">${chips}${filt}</div>
     <div id="body">${body}${shown === 0 && d.categories.some(c => c.items.length) ? emptyMsg() : ''}</div>
-    ${A.bulk ? bulkBar() : addRow()}`;
+    ${A.bulk ? bulkBar() : A.readOnly ? '' : '<button class="primary fab" data-a="openadd">+ Add item</button>'}`;
 }
 const LT = () => M.LIST_TYPES[A.doc.listType];
 const emptyMsg = () => '<p class="hint">Nothing matches these filters.</p>';
@@ -990,6 +990,7 @@ app.addEventListener('click', async e => {
     case 'star': { const it = M.findItem(d, id).item; const n = Number(v); return mut(() => M.setRating(d, id, it.rating === n ? null : n)); }
     case 'atag': A.addTags.has(v) ? A.addTags.delete(v) : A.addTags.add(v); el.classList.toggle('on'); return;
     case 'nownew': $('#nda').value = M.localDateTime(); return;
+    case 'openadd': return addSheet();
     case 'additem': return addItemFromRow();
     case 'reorder': A.reorder = !A.reorder; return render();
     case 'bsel': A.bulk.has(id) ? A.bulk.delete(id) : A.bulk.add(id); return renderKeepScroll();
@@ -1018,7 +1019,22 @@ function addItemFromRow() {
   if (lt === 'rating' && $('#nr').value) extra.rating = Number($('#nr').value);
   if (lt === 'dateTracker' && $('#nda').value) extra.date = M.dateTrackerStored($('#nda').value);
   const ok = mut(() => { const it = M.addItem(A.doc, name, c && c.value ? c.value : null); Object.assign(it, extra); Object.assign(it.values, vals); it.tagIds = [...A.addTags].filter(t => A.doc.tags.some(x => x.id === t)); });
-  if (ok) { A.addTags.clear(); render(); $('#newItem').focus(); }
+  if (ok) { A.addTags.clear(); const r = $('#sheetRoot'); $$('[data-a=atag].on', r).forEach(b => b.classList.remove('on'));
+    $$('.nf', r).forEach(x => { if (x.type === 'checkbox') x.checked = false; else if (x.querySelector) { const c = x.querySelector('input[type=checkbox]'); if (c) c.checked = false; } else x.value = ''; });
+    $$('[data-nf]', r).forEach(x => { if (x.type === 'checkbox') x.checked = false; else x.value = ''; });
+    ['#ndd', '#ndt', '#ndu', '#nr', '#nda'].forEach(q => { const x = $(q, r); if (x) x.value = ''; });
+    i.value = ''; i.focus(); toast('Added ' + name, 1400); }
+}
+function addSheet() {
+  sheet(`<h2>Add item</h2>${addRow()}<button id="adone" style="width:100%;margin-top:8px">Done</button>`, (el, close) => {
+    $('#adone', el).onclick = close;
+    el.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
+      if (a === 'atag') { const v = b.dataset.v; A.addTags.has(v) ? A.addTags.delete(v) : A.addTags.add(v); b.classList.toggle('on'); }
+      if (a === 'nownew') $('#nda', el).value = M.localDateTime();
+      if (a === 'additem') addItemFromRow(); };
+    el.onkeydown = e => { if (e.key === 'Enter' && (e.target.id === 'newItem' || (e.target.dataset && e.target.dataset.nf))) addItemFromRow(); };
+    setTimeout(() => $('#newItem', el).focus(), 60);
+  });
 }
 
 // long press on item or section, drag reorder
