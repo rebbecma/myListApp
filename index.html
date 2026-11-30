@@ -474,7 +474,76 @@ const folderPickerSupported = () => typeof window !== 'undefined' && 'showDirect
 async function pickFolder() { const h = await window.showDirectoryPicker({ mode: 'readwrite', id: 'mylistapp' }); await saveHandle(h); return new FolderAdapter(h); }
 async function restoreFolder() { const h = await loadHandle(); return h ? new FolderAdapter(h) : null; }
 
-return {DIRS,MemoryAdapter,FolderAdapter,saveHandle,loadHandle,folderPickerSupported,pickFolder,restoreFolder};
+// ---- Google Drive adapter: sign in with Google, files live in "My Lists/lists" and "My Lists/templates" in the user's Drive.
+// Scope drive.file means the app can only see files it created itself. No folder permission prompts.
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const API = 'https://www.googleapis.com/drive/v3', UP = 'https://www.googleapis.com/upload/drive/v3';
+class DriveAdapter {
+  constructor(clientId) { this.clientId = clientId; this.label = 'Google Drive (My Lists)'; this.persistent = true; this.kind = 'drive'; this.token = null; this.exp = 0; this.ids = new Map(); this.fp = {}; }
+  async loadGsi() {
+    if (window.google && google.accounts && google.accounts.oauth2) return;
+    await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = res; s.onerror = () => rej(new Error('Could not load Google sign-in. Check your connection.')); document.head.appendChild(s); });
+  }
+  auth(interactive) {
+    return this.loadGsi().then(() => new Promise((res, rej) => {
+      this.client ||= google.accounts.oauth2.initTokenClient({ client_id: this.clientId, scope: SCOPE, callback: () => {} });
+      this.client.callback = r => { if (r.error) return rej(new Error(r.error)); this.token = r.access_token; this.exp = Date.now() + (Number(r.expires_in) - 60) * 1000; try { localStorage.setItem('gConnected', '1'); } catch {} res(true); };
+      this.client.error_callback = e => rej(new Error((e && e.type) || 'sign_in_failed'));
+      this.client.requestAccessToken({ prompt: interactive ? '' : 'none' });
+    }));
+  }
+  async ready(ask) {
+    if (this.token && Date.now() < this.exp) return true;
+    let known = false; try { known = !!localStorage.getItem('gConnected'); } catch {}
+    if (known) { try { return await this.auth(false); } catch {} }
+    if (ask) { try { return await this.auth(true); } catch { return false; } }
+    return false;
+  }
+  async api(url, opts = {}, retry = true) {
+    if (!this.token || Date.now() >= this.exp) { if (!(await this.ready(false))) { const e = new Error('Sign in to Google Drive again.'); e.code = 'AUTH'; throw e; } }
+    const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + this.token } });
+    if (r.status === 401 && retry) { this.token = null; return this.api(url, opts, false); }
+    if (!r.ok) throw new Error(`Google Drive said no (${r.status}).`);
+    return r;
+  }
+  async findOrMakeFolder(name, parent) {
+    const q = `name='${name}' and mimeType='application/vnd.google-apps.folder' and '${parent}' in parents and trashed=false`;
+    const r = await (await this.api(`${API}/files?q=${encodeURIComponent(q)}&fields=files(id)&pageSize=1`)).json();
+    if (r.files && r.files[0]) return r.files[0].id;
+    const c = await (await this.api(`${API}/files?fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, mimeType: 'application/vnd.google-apps.folder', parents: [parent] }) })).json();
+    return c.id;
+  }
+  dir(name) { // memoized promise so two calls never create the folder twice
+    this.fp.root ||= this.findOrMakeFolder('My Lists', 'root');
+    return (this.fp[name] ||= this.fp.root.then(rid => this.findOrMakeFolder(name, rid)));
+  }
+  async list(dir) {
+    const fid = await this.dir(dir); const out = []; let page = '';
+    do {
+      const q = `'${fid}' in parents and trashed=false`;
+      const r = await (await this.api(`${API}/files?q=${encodeURIComponent(q)}&fields=nextPageToken,files(id,name)&pageSize=1000${page ? '&pageToken=' + page : ''}`)).json();
+      (r.files || []).forEach(f => { this.ids.set(dir + '/' + f.name, f.id); out.push(f.name); }); page = r.nextPageToken || '';
+    } while (page);
+    return out;
+  }
+  async read(dir, name) { const id = this.ids.get(dir + '/' + name); if (!id) throw new Error('File not found: ' + name); return (await this.api(`${API}/files/${id}?alt=media`)).text(); }
+  async write(dir, name, text) {
+    JSON.parse(text); const key = dir + '/' + name; let id = this.ids.get(key);
+    if (id) { await this.api(`${UP}/files/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: text }); return; }
+    const fid = await this.dir(dir); const b = '----mylists' + Math.random().toString(36).slice(2);
+    const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [fid] })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${text}\r\n--${b}--`;
+    const r = await (await this.api(`${UP}/files?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body })).json();
+    this.ids.set(key, r.id);
+  }
+  async remove(dir, name) { const id = this.ids.get(dir + '/' + name); if (!id) return; await this.api(`${API}/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); this.ids.delete(dir + '/' + name); }
+}
+// The client ID is a public identifier (not a secret). Only people listed as test users on the Google project can sign in.
+const DEFAULT_CLIENT_ID = '818363159149-2641dc2s99kkvqeb0v7ni7f43um2jais.apps.googleusercontent.com';
+const getClientId = () => { try { return localStorage.getItem('gClientId') || DEFAULT_CLIENT_ID; } catch { return DEFAULT_CLIENT_ID; } };
+const setMode = (m, clientId) => { try { localStorage.setItem('storageMode', m); if (clientId) localStorage.setItem('gClientId', clientId); } catch {} };
+const getMode = () => { try { return localStorage.getItem('storageMode') || ''; } catch { return ''; } };
+
+return {DIRS,MemoryAdapter,FolderAdapter,saveHandle,loadHandle,folderPickerSupported,pickFolder,restoreFolder,DriveAdapter,DEFAULT_CLIENT_ID,getClientId,setMode,getMode};
 })();
 const MOD_STORE = (() => {
 // The store: scans folders, caches headers, saves safely, tracks last opened per device.
@@ -681,7 +750,7 @@ function dragReorder(root, { handle, rowSel, idAttr, zoneSel, onDrop }) {
   });
 }
 
-return {toast,hintOnce,esc,$,$$,sheet,closeAll,ask,confirmBox,longPress,dragReorder};
+return {esc,$,$$,sheet,closeAll,ask,confirmBox,longPress,dragReorder,toast,hintOnce};
 })();
 const MOD_APP = (() => {
 const M = MOD_MODEL;
@@ -698,6 +767,7 @@ const TYPE_ICON = { task: 'Task list', checklist: 'Checklist', rating: 'Rating l
 async function boot() {
   
   if (location.search.includes('demo')) return useAdapter(new S.MemoryAdapter(), true);
+  if (S.getMode() === 'drive' && S.getClientId()) { const a = new S.DriveAdapter(S.getClientId()); A.needPerm = !(await a.ready(false)); return useAdapter(a); }
   try { const a = await S.restoreFolder(); if (a) { A.needPerm = !(await a.ready(false)); return useAdapter(a); } } catch {}
   render();
 }
@@ -715,7 +785,7 @@ async function seedDemo(adapter) {
   await mk(M.createList({ listType: 'task', name: 'Weekend chores' }));
 }
 async function chooseFolder() {
-  try { const a = await S.pickFolder(); A.needPerm = false; await useAdapter(a); toast('Using folder: ' + a.label); }
+  try { const a = await S.pickFolder(); S.setMode('folder'); A.needPerm = false; await useAdapter(a); toast('Using folder: ' + a.label); }
   catch (e) { if (e.name !== 'AbortError') toast('Could not open that folder.'); }
 }
 const rescan = async () => { await A.store.scan(); render(); };
@@ -725,7 +795,7 @@ function mut(fn) { if (A.readOnly) return toast('This list was made by a newer v
 function queueSave() { clearTimeout(A.saveT); A.saveT = setTimeout(() => A.flush(), 250); }
 A.flush = () => { clearTimeout(A.saveT); A.saving = A.saving.then(async () => {
   if (!A.doc || A.conflict) return;
-  try { await A.store.save(A.doc); } catch (e) { if (e.code === 'CONFLICT') { A.conflict = true; render(); } else toast(e.message, 4000); }
+  try { await A.store.save(A.doc); } catch (e) { if (e.code === 'CONFLICT') { A.conflict = true; render(); } else if (e.code === 'AUTH') { A.needPerm = true; render(); toast('Your changes are not saved yet. Sign in to save them.', 5000); } else toast(e.message, 4000); }
 }); return A.saving; };
 
 // ---------- helpers ----------
@@ -743,12 +813,13 @@ function render() {
 function renderWelcome() {
   const ok = S.folderPickerSupported();
   app.innerHTML = `<div class="welcome"><h1>My Lists</h1><p>Your lists live as plain files in a folder you choose, such as one that Google Drive syncs.</p>
-    ${ok ? '<button class="primary" data-a="pick">Choose my folder</button>' : '<div class="banner err">This browser can\'t save to a folder. Use Chrome or Edge on a computer, or try the demo.</div>'}
+    <p><button class="primary" data-a="drive">Connect Google Drive</button></p>
+    ${ok ? '<p><button data-a="pick">Use a folder on this computer</button></p>' : ''}
     <p><button class="ghost" data-a="demo">Try the demo</button></p></div>`;
 }
 function banners() {
   let h = '';
-  if (A.needPerm) h += `<div class="banner">The browser needs you to allow folder access again. <button data-a="perm">Allow</button></div>`;
+  if (A.needPerm) h += A.store.adapter.kind === 'drive' ? `<div class="banner">Sign in to Google Drive to continue. <button data-a="perm">Sign in and save</button></div>` : `<div class="banner">The browser needs you to allow folder access again. <button data-a="perm">Allow</button></div>`;
   const s = A.store; if (s && s.conflicts.length) h += `<div class="banner">Sync conflict copies found (${s.conflicts.length}): ${esc(s.conflicts.map(c => c.name).join(', '))}. Nothing was deleted; open them in your folder to decide which to keep.</div>`;
   if (s && s.problems.length) h += `<div class="banner err">${s.problems.length} file(s) could not be opened and were left alone: ${esc(s.problems.map(p => p.name + ' (' + p.errors[0] + ')').join('; '))}</div>`;
   return h;
@@ -829,8 +900,9 @@ app.addEventListener('click', async e => {
   const a = el.dataset.a, v = el.dataset.v, id = el.dataset.id; const d = A.doc, f = A.filter;
   switch (a) {
     case 'pick': return chooseFolder();
+    case 'drive': return driveSheet();
     case 'demo': return useAdapter(new S.MemoryAdapter(), true);
-    case 'perm': { if (await A.store.adapter.ready(true)) { A.needPerm = false; await A.store.scan(); render(); } return; }
+    case 'perm': { if (await A.store.adapter.ready(true)) { A.needPerm = false; if (A.doc) { await A.flush(); render(); toast('Signed in and saved'); } else { await A.store.scan(); render(); } } return; }
     case 'tab': A.tab = v; return render();
     case 'settings': return settingsSheet();
     case 'new': return newSheet();
@@ -881,8 +953,18 @@ dragReorder(app, { handle: '.sh', rowSel: '.secwrap', idAttr: 'data-cid', onDrop
 // ---------- sheets ----------
 function settingsSheet() {
   const ad = A.store.adapter;
-  sheet(`<h2>Settings</h2><p style="color:var(--muted)">Storage: <b>${esc(ad.label)}</b>${ad.persistent ? '' : '<br>This is a demo. Nothing is saved.'}</p><div class="menu"><button data-m="reload">Reload from folder</button>${S.folderPickerSupported() ? '<button data-m="pick">Choose a different folder</button>' : ''}<button data-m="close">Close</button></div>`, (el, close) => {
-    el.onclick = async e => { const m = e.target.dataset.m; if (!m) return; close(); if (m === 'reload') { await rescan(); toast('Reloaded'); } if (m === 'pick') chooseFolder(); };
+  sheet(`<h2>Settings</h2><p style="color:var(--muted)">Storage: <b>${esc(ad.label)}</b>${ad.persistent ? '' : '<br>This is a demo. Nothing is saved.'}</p><div class="menu"><button data-m="reload">Reload from folder</button><button data-m="drive">Google Drive sign-in</button>${S.folderPickerSupported() ? '<button data-m="pick">Use a folder on this computer</button>' : ''}<button data-m="close">Close</button></div>`, (el, close) => {
+    el.onclick = async e => { const m = e.target.dataset.m; if (!m) return; close(); if (m === 'reload') { await rescan(); toast('Reloaded'); } if (m === 'pick') chooseFolder(); if (m === 'drive') driveSheet(); };
+  });
+}
+async function driveSheet() {
+  if (S.DEFAULT_CLIENT_ID) { const a = new S.DriveAdapter(S.getClientId()); try { if (!(await a.ready(true))) throw new Error('Sign-in did not finish.'); S.setMode('drive', S.getClientId()); A.needPerm = false; await useAdapter(a); toast('Connected to Google Drive'); } catch (e) { toast('Could not sign in: ' + e.message, 4500); } return; }
+  sheet(`<h2>Connect Google Drive</h2><p style="color:var(--muted)">Paste your Google client ID. Lists are stored in a "My Lists" folder in your Drive. The app can only see files it created.</p><label class="f">Client ID</label><input id="gc" autocomplete="off" value="${esc(S.getClientId())}" placeholder="123456-abc.apps.googleusercontent.com"><div class="err-t" id="ge"></div><div class="row"><button class="grow" id="gx">Cancel</button><button class="grow primary" id="go">Connect</button></div>`, (el, close) => {
+    $('#gx', el).onclick = close;
+    $('#go', el).onclick = async () => { const id = $('#gc', el).value.trim(); if (!/\.apps\.googleusercontent\.com$/.test(id)) { $('#ge', el).textContent = 'That does not look like a client ID. It ends in .apps.googleusercontent.com'; return; }
+      const a = new S.DriveAdapter(id); $('#ge', el).textContent = 'Opening Google sign-in...';
+      try { if (!(await a.ready(true))) throw new Error('Sign-in did not finish.'); S.setMode('drive', id); close(); A.needPerm = false; await useAdapter(a); toast('Connected to Google Drive'); }
+      catch (e) { $('#ge', el).textContent = e.message; } };
   });
 }
 function cardSheet(id) {
