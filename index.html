@@ -77,6 +77,7 @@ label.f{display:block;margin:12px 0 4px;color:var(--muted);font-size:13px}
 .pill.shared{color:var(--accent-ink);background:var(--accent);border-color:var(--accent);font-weight:600}
 
 .pager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 80px;font-size:13px;color:var(--muted);text-align:center}.pager button:disabled{opacity:.4}
+.sec[data-a]{cursor:pointer}.sec .arr{width:14px;font-size:12px}
 
 </style>
 </head><body>
@@ -899,6 +900,9 @@ function renderHome() {
     ${es.length ? '<p class="hint">Hold a card for more options</p>' : ''}
     <input type="file" id="fileIn" accept=".json,.md,.txt,text/markdown,text/plain,application/json" multiple hidden>`;
 }
+const foldKey = id => 'fold:' + id;
+function folded() { if (A.foldFor !== A.doc.id) { A.foldFor = A.doc.id; try { A.fold = new Set(JSON.parse(localStorage.getItem(foldKey(A.doc.id)) || '[]')); } catch { A.fold = new Set(); } } return A.fold; }
+function saveFold() { try { A.fold.size ? localStorage.setItem(foldKey(A.doc.id), JSON.stringify([...A.fold])) : localStorage.removeItem(foldKey(A.doc.id)); } catch {} }
 const PAGE_SIZE = 100;
 function paginate(view, page) {   // slice the flattened visible items into pages, keeping section grouping
   const total = view.reduce((n, v) => n + v.items.length, 0); const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -909,6 +913,8 @@ function paginate(view, page) {   // slice the flattened visible items into page
 function renderList() {
   const d = A.doc, f = A.filter, lt = d.listType; let view = F.viewOf(d, f);
   const sig = JSON.stringify([...Object.entries(f).map(([k, v]) => v instanceof Set ? [...v] : v)]); if (sig !== A.fsig) { A.fsig = sig; A.page = 0; }
+  const foldOn = !A.reorder && !A.bulk && F.isDefaultFilter(d, f) && view.some(v => v.category);   // folds are ignored while filtering, reordering or bulk editing
+  view = view.map(v => { v.n = v.items.length; v.folded = !!(foldOn && v.category && folded().has(v.category.id)); if (v.folded) v = { ...v, items: [] }; return v; });
   const pg = A.reorder ? null : paginate(view, A.page || 0); if (pg) { view = pg.view; A.page = pg.page; }
   const types = LT(); const canReorderItems = ['task', 'checklist', 'ordered'].includes(lt);
   const filt = F.isDefaultFilter(d, f) ? '' : '<button class="chip" data-a="fclear">Clear filters</button>';
@@ -919,7 +925,7 @@ function renderList() {
   if (lt === 'dateTracker') chips += `<select data-a="dop" style="width:auto"><option value="">Any date</option>${['=', '>=', '<=', '>', '<'].map(o => `<option ${f.date && f.date.op === o ? 'selected' : ''}>${o}</option>`).join('')}</select><input type="date" data-a="dval" value="${f.date ? f.date.value : ''}" style="width:auto">`;
   chips += d.tags.map(t => `<button class="chip tag ${f.tags.has(t.id) ? 'on' : ''}" data-a="ftag" data-v="${t.id}">${esc(t.name)}</button>`).join('');
   const body = view.map(v => v.flat ? `<div class="secbody">${v.items.map(i => itemHtml(i, null)).join('') || emptyMsg()}</div>`
-    : (v.items.length === 0 && v.total > 0) ? '' : sectionHtml(v, canReorderItems)).join('');
+    : (v.items.length === 0 && v.total > 0 && !v.folded) ? '' : sectionHtml(v, canReorderItems)).join('');
   const shown = view.reduce((n, v) => n + v.items.length, 0);
   app.innerHTML = `<div class="top"><button class="ghost" data-a="back" aria-label="Back">←</button><h1>${esc(d.name)}</h1><button class="ghost" data-a="lmenu" aria-label="Menu">⋮</button></div>${banners()}
     ${A.conflict ? '<div class="banner err">This list changed somewhere else, so your latest edits were not saved. <button data-a="reloadList">Reload it</button></div>' : ''}
@@ -927,7 +933,7 @@ function renderList() {
     ${d.description ? `<div class="hint" style="text-align:left;margin:0 0 6px">${esc(d.description)}</div>` : ''}
     ${A.reorder ? '<div class="banner">Reorder mode: drag the ≡ handles. <button data-a="reorder">Done</button></div>' : ''}
     <div class="filters">${chips}${filt}</div>
-    <div id="body">${body}${shown === 0 && d.categories.some(c => c.items.length) ? emptyMsg() : ''}</div>
+    <div id="body">${body}${shown === 0 && !view.some(v => v.folded) && d.categories.some(c => c.items.length) ? emptyMsg() : ''}</div>
     ${pg && pg.pages > 1 ? `<div class="pager"><button data-a="pgprev" ${pg.page === 0 ? 'disabled' : ''}>Previous</button><span>Items ${pg.from} to ${pg.to} of ${pg.total}<br>Page ${pg.page + 1} of ${pg.pages}</span><button data-a="pgnext" ${pg.page >= pg.pages - 1 ? 'disabled' : ''}>Next</button></div>` : ''}
     ${A.bulk ? bulkBar() : A.readOnly ? '' : '<button class="primary fab" data-a="openadd">+ Add item</button>'}`;
 }
@@ -954,8 +960,9 @@ function addRow() {
 function bulkBar() { return `<div class="addrow" style="position:sticky;bottom:8px"><span class="grow">${A.bulk.size} selected</span><button data-a="bulkact">Actions</button><button data-a="bulkdone">Done</button></div>`; }
 function sectionHtml(v, canReorderItems) {
   const c = v.category; const lt = A.doc.listType;
-  return `<div class="secwrap" data-cid="${c.id}"><div class="sec" data-cat="${c.id}">${A.reorder ? '<span class="handle sh">≡</span>' : ''}<span class="n">${esc(catLabel(c))}</span><span class="cnt">${v.items.length}${v.items.length !== v.total ? ' of ' + v.total : ''}</span></div>
-    <div class="secbody" data-id="${c.id}">${v.items.map((i, n) => itemHtml(i, canReorderItems, lt === 'ordered' ? n + 1 : null)).join('')}</div></div>`;
+  const n = v.n ?? v.items.length; const foldable = !A.reorder && !A.bulk && F.isDefaultFilter(A.doc, A.filter);
+  return `<div class="secwrap" data-cid="${c.id}"><div class="sec" data-cat="${c.id}" ${foldable ? `data-a="secfold" data-id="${c.id}"` : ''}>${A.reorder ? '<span class="handle sh">≡</span>' : foldable ? `<span class="arr">${v.folded ? '▸' : '▾'}</span>` : ''}<span class="n">${esc(catLabel(c))}</span><span class="cnt">${n}${n !== v.total ? ' of ' + v.total : ''}</span></div>
+    ${v.folded ? '' : `<div class="secbody" data-id="${c.id}">`}${v.folded ? '' : v.items.map((i, n) => itemHtml(i, canReorderItems, lt === 'ordered' ? n + 1 : null)).join('') + '</div>'}</div>`;
 }
 function itemHtml(it, canReorder, num) {
   const d = A.doc, lt = d.listType; const sel = A.bulk ? `<input type="checkbox" class="sel" data-a="bsel" data-id="${it.id}" ${A.bulk.has(it.id) ? 'checked' : ''}>` : '';
@@ -1006,6 +1013,7 @@ app.addEventListener('click', async e => {
     case 'ftag': f.tags.has(v) ? f.tags.delete(v) : f.tags.add(v); return render();
     case 'funrated': F.setUnratedFilter(f, !f.unrated); return render();
     case 'fclear': A.filter = F.emptyFilter(d); return render();
+    case 'secfold': { const s = folded(); s.has(id) ? s.delete(id) : s.add(id); saveFold(); return render(); }
     case 'pgprev': A.page = Math.max(0, (A.page || 0) - 1); render(); return window.scrollTo(0, 0);
     case 'pgnext': A.page = (A.page || 0) + 1; render(); return window.scrollTo(0, 0);
     case 'chk': { const it = M.findItem(d, id).item; return mut(() => M.setChecked(d, id, !it.isChecked)); }
@@ -1130,7 +1138,7 @@ function listMenu() {
   sheet(`<h2>${esc(d.name)}</h2><div class="menu">${mi('rename', 'Name and description')}${mi('addsec', 'Add section')}${mi('tags', 'Tags')}${mi('fields', 'Custom fields')}
     ${lt === 'rating' ? mi('rview', `View: ${d.settings.view === 'allTime' ? 'All time (one list)' : 'By section'}. Tap to switch`) : ''}
     ${lt === 'dateTracker' ? mi('dsort', `Sort: ${d.settings.sortDirection === 'oldestFirst' ? 'Oldest first' : 'Newest first'}. Tap to switch`) : ''}
-    ${mi('reorder', A.reorder ? 'Stop reordering' : 'Reorder by dragging')}${mi('bulk', 'Bulk edit')}
+    ${d.categories.length > 1 ? mi('foldall', folded().size ? 'Expand all sections' : 'Collapse all sections') : ''}${mi('reorder', A.reorder ? 'Stop reordering' : 'Reorder by dragging')}${mi('bulk', 'Bulk edit')}
     ${M.LIST_TYPES[lt].hasCheck ? mi('uncheck', 'Reset all checked') + mi('delchecked', 'Delete all checked', 'danger') : ''}
     ${A.store.adapter.kind === 'drive' ? mi('share', 'Share with someone') : ''}${mi('print', 'Print')}${mi('info', 'List info')}${d.kind === 'list' ? mi('astpl', 'Save as template') : ''}${mi('del', 'Delete this ' + d.kind, 'danger')}</div>`, (el, close) => {
     el.onclick = async e => { const m = e.target.dataset.m; if (!m) return; close();
@@ -1140,6 +1148,7 @@ function listMenu() {
       if (m === 'fields') return fieldsSheet();
       if (m === 'rview') return mut(() => { d.settings.view = d.settings.view === 'allTime' ? 'byCategory' : 'allTime'; d.modifiedAt = M.nowIso(); });
       if (m === 'dsort') return mut(() => { d.settings.sortDirection = d.settings.sortDirection === 'oldestFirst' ? 'newestFirst' : 'oldestFirst'; d.modifiedAt = M.nowIso(); });
+      if (m === 'foldall') { const s = folded(); if (s.size) s.clear(); else d.categories.forEach(c => s.add(c.id)); saveFold(); return render(); }
       if (m === 'reorder') { A.reorder = !A.reorder; return render(); }
       if (m === 'bulk') { A.bulk = new Set(); return render(); }
       if (m === 'uncheck') return mut(() => M.resetAllChecked(d));
