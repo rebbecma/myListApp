@@ -76,6 +76,8 @@ label.f{display:block;margin:12px 0 4px;color:var(--muted);font-size:13px}
 .lbl{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}.lbl input,.lbl select{font-size:15px}.addrow .lbl{flex:1 1 30%}.addrow .lbl .row{flex-wrap:nowrap}
 .pill.shared{color:var(--accent-ink);background:var(--accent);border-color:var(--accent);font-weight:600}
 
+.pager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 80px;font-size:13px;color:var(--muted);text-align:center}.pager button:disabled{opacity:.4}
+
 </style>
 </head><body>
 <div id="app"></div><div id="sheetRoot"></div><div id="toast"></div>
@@ -90,7 +92,7 @@ const LIST_TYPES = {
   dateTracker: { label: 'Date tracker', maxFields: 3, hasCheck: false },
   ordered:     { label: 'Ordered list', maxFields: 9, hasCheck: false },
 };
-const LIMITS = { categories: 100, items: 5000, tags: 100, fields: 100, name: 50, desc: 1000, tag: 15, fieldName: 50, text: 1000 };
+const LIMITS = { categories: 100, items: 10000, activeItems: 300, tags: 100, fields: 100, name: 50, desc: 1000, tag: 15, fieldName: 50, text: 1000 };
 const ID_SPEC = { c: [2, LIMITS.categories], i: [3, LIMITS.items], t: [2, LIMITS.tags], f: [2, LIMITS.fields] };
 const FIELD_TYPES = ['string', 'enum', 'integer', 'float', 'boolean', 'dateTime'];
 
@@ -119,6 +121,11 @@ function lowestFreeId(prefix, used) {
   return null;
 }
 const allItems = doc => doc.categories.flatMap(c => c.items);
+// Active = unchecked, on lists that have a checked state (task, checklist). Other list types have no active cap.
+const hasCheck = doc => !!(LIST_TYPES[doc.listType] && LIST_TYPES[doc.listType].hasCheck);
+const activeCount = doc => hasCheck(doc) ? allItems(doc).filter(i => !i.isChecked).length : 0;
+const activeMsg = () => `This list already has ${LIMITS.activeItems} unchecked items, the most it can hold. Check some off or delete some first.`;
+function guardActive(doc, adding) { if (hasCheck(doc) && activeCount(doc) + adding > LIMITS.activeItems) throw new LimitError(activeMsg()); }
 const usedIds = (doc, prefix) => ({
   c: () => doc.categories.map(c => c.id), i: () => allItems(doc).map(i => i.id),
   t: () => doc.tags.map(t => t.id), f: () => doc.fields.map(f => f.id),
@@ -189,6 +196,7 @@ function moveCategory(doc, id, toIndex) {
 // ---- items ----
 function addItem(doc, name, categoryId = null) {
   name = cleanName(name, LIMITS.text, 'An item name');
+  guardActive(doc, 1);
   const id = nextId(doc, 'i', 'items');
   const cat = categoryId ? findCategory(doc, categoryId) : uncategorized(doc, true);
   const item = { id, name, ...itemDefaults(doc) };
@@ -208,7 +216,8 @@ function toggleItemTag(doc, id, tagId, on) {
   it.modifiedAt = nowIso(); touch(doc);
 }
 function setChecked(doc, id, on) {
-  const it = findItem(doc, id).item; it.isChecked = !!on;
+  const it = findItem(doc, id).item; if (!on && it.isChecked) guardActive(doc, 1);
+  it.isChecked = !!on;
   if (doc.listType === 'task') it.completedAt = on ? nowIso() : null;
   it.modifiedAt = nowIso(); touch(doc);
 }
@@ -218,7 +227,7 @@ function setRating(doc, id, r) {
   it.modifiedAt = nowIso(); touch(doc);
 }
 function setItemProp(doc, id, key, value) { const it = findItem(doc, id).item; it[key] = value; it.modifiedAt = nowIso(); touch(doc); }
-function resetAllChecked(doc) { allItems(doc).forEach(i => { if (i.isChecked) { i.isChecked = false; if ('completedAt' in i) i.completedAt = null; } }); touch(doc); }
+function resetAllChecked(doc) { guardActive(doc, allItems(doc).filter(i => i.isChecked).length); allItems(doc).forEach(i => { if (i.isChecked) { i.isChecked = false; if ('completedAt' in i) i.completedAt = null; } }); touch(doc); }
 function deleteAllChecked(doc) { doc.categories.forEach(c => { c.items = c.items.filter(i => !i.isChecked); }); touch(doc); }
 
 // ---- tags ----
@@ -342,7 +351,8 @@ function validateDoc(d) {
       if (d.listType === 'rating' && it.rating != null && !(Number.isInteger(it.rating) && it.rating >= 1 && it.rating <= 5)) bad(`Item ${it.id} has an invalid rating.`);
     }
   }
-  if (count > LIMITS.items) bad('Too many items (limit 5,000).');
+  if (count > LIMITS.items) bad(`Too many items (limit ${LIMITS.items.toLocaleString('en-US')}).`);
+  if (hasCheck(d) && activeCount(d) > LIMITS.activeItems) bad(`Too many unchecked items (limit ${LIMITS.activeItems}). Check some off first.`);
   return errs.slice(0, 8);
 }
 
@@ -369,13 +379,13 @@ function listFromTemplate(tpl, { clearState = false, name } = {}) {
   return d;
 }
 
-return {SCHEMA_VERSION,LIST_TYPES,LIMITS,FIELD_TYPES,nowIso,chars,clip,uuid,slug,fileNameFor,lowestFreeId,allItems,usedIds,LimitError,createList,itemDefaults,findCategory,findItem,uncategorized,addCategory,renameCategory,deleteCategory,moveCategory,addItem,deleteItem,moveItem,setItemName,toggleItemTag,setChecked,setRating,setItemProp,resetAllChecked,deleteAllChecked,addTag,renameTag,moveTag,deleteTag,defaultValidation,addField,updateField,deleteField,moveField,coerceValue,setFieldValue,localDate,localDateTime,dueAtDate,dateTrackerStored,validateDoc,migrate,listFromTemplate};
+return {SCHEMA_VERSION,LIST_TYPES,LIMITS,FIELD_TYPES,nowIso,chars,clip,uuid,slug,fileNameFor,lowestFreeId,allItems,hasCheck,activeCount,usedIds,LimitError,createList,itemDefaults,findCategory,findItem,uncategorized,addCategory,renameCategory,deleteCategory,moveCategory,addItem,deleteItem,moveItem,setItemName,toggleItemTag,setChecked,setRating,setItemProp,resetAllChecked,deleteAllChecked,addTag,renameTag,moveTag,deleteTag,defaultValidation,addField,updateField,deleteField,moveField,coerceValue,setFieldValue,localDate,localDateTime,dueAtDate,dateTrackerStored,validateDoc,migrate,listFromTemplate};
 })();
 const MOD_FILTERS = (() => {
 // Filters and view sorting. Every selected filter must match (AND), per the vision doc.
 const { dueAtDate, allItems } = MOD_MODEL;
-const emptyFilter = doc => ({ status: doc.listType === 'task' ? 'notDone' : null, check: null, rating: null, unrated: false, date: null, tags: new Set() });
-const isDefaultFilter = (doc, f) => { const e = emptyFilter(doc); return f.status === e.status && !f.check && !f.rating && !f.unrated && !f.date && f.tags.size === 0; };
+const emptyFilter = doc => ({ status: doc.listType === 'task' ? 'notDone' : null, check: doc.listType === 'checklist' ? 'unchecked' : null, rating: null, unrated: false, date: null, tags: new Set() });
+const isDefaultFilter = (doc, f) => { const e = emptyFilter(doc); return f.status === e.status && f.check === e.check && !f.rating && !f.unrated && !f.date && f.tags.size === 0; };
 
 const cmp = (op, a, b) => ({ '=': a === b, '>': a > b, '>=': a >= b, '<': a < b, '<=': a <= b }[op]);
 const dayOf = s => (s ? s.slice(0, 10) : null);
@@ -889,8 +899,17 @@ function renderHome() {
     ${es.length ? '<p class="hint">Hold a card for more options</p>' : ''}
     <input type="file" id="fileIn" accept=".json,.md,.txt,text/markdown,text/plain,application/json" multiple hidden>`;
 }
+const PAGE_SIZE = 100;
+function paginate(view, page) {   // slice the flattened visible items into pages, keeping section grouping
+  const total = view.reduce((n, v) => n + v.items.length, 0); const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  page = Math.min(Math.max(0, page), pages - 1); let from = page * PAGE_SIZE, to = from + PAGE_SIZE, seen = 0;
+  const out = view.map(v => { const items = v.items.slice(Math.max(0, from - seen), Math.max(0, to - seen)); seen += v.items.length; return { ...v, items }; });
+  return { view: out, total, pages, page, from: from + 1, to: Math.min(to, total) };
+}
 function renderList() {
-  const d = A.doc, f = A.filter, lt = d.listType; const view = F.viewOf(d, f);
+  const d = A.doc, f = A.filter, lt = d.listType; let view = F.viewOf(d, f);
+  const sig = JSON.stringify([...Object.entries(f).map(([k, v]) => v instanceof Set ? [...v] : v)]); if (sig !== A.fsig) { A.fsig = sig; A.page = 0; }
+  const pg = A.reorder ? null : paginate(view, A.page || 0); if (pg) { view = pg.view; A.page = pg.page; }
   const types = LT(); const canReorderItems = ['task', 'checklist', 'ordered'].includes(lt);
   const filt = F.isDefaultFilter(d, f) ? '' : '<button class="chip" data-a="fclear">Clear filters</button>';
   let chips = '';
@@ -909,6 +928,7 @@ function renderList() {
     ${A.reorder ? '<div class="banner">Reorder mode: drag the ≡ handles. <button data-a="reorder">Done</button></div>' : ''}
     <div class="filters">${chips}${filt}</div>
     <div id="body">${body}${shown === 0 && d.categories.some(c => c.items.length) ? emptyMsg() : ''}</div>
+    ${pg && pg.pages > 1 ? `<div class="pager"><button data-a="pgprev" ${pg.page === 0 ? 'disabled' : ''}>Previous</button><span>Items ${pg.from} to ${pg.to} of ${pg.total}<br>Page ${pg.page + 1} of ${pg.pages}</span><button data-a="pgnext" ${pg.page >= pg.pages - 1 ? 'disabled' : ''}>Next</button></div>` : ''}
     ${A.bulk ? bulkBar() : A.readOnly ? '' : '<button class="primary fab" data-a="openadd">+ Add item</button>'}`;
 }
 const LT = () => M.LIST_TYPES[A.doc.listType];
@@ -956,7 +976,7 @@ function itemHtml(it, canReorder, num) {
 
 // ---------- open / close lists ----------
 async function openList(id) {
-  try { const { doc, readOnly } = await A.store.open(id); A.doc = doc; A.readOnly = readOnly; A.filter = F.emptyFilter(doc); A.reorder = false; A.bulk = null; A.conflict = false; A.addTags.clear(); A.view = 'list'; history.pushState({ l: id }, ''); render(); window.scrollTo(0, 0); hintOnce('item', 'Hold an item or section to edit it'); }
+  try { const { doc, readOnly } = await A.store.open(id); A.doc = doc; A.readOnly = readOnly; A.filter = F.emptyFilter(doc); A.reorder = false; A.bulk = null; A.fsig = null; A.page = 0; A.conflict = false; A.addTags.clear(); A.view = 'list'; history.pushState({ l: id }, ''); render(); window.scrollTo(0, 0); hintOnce('item', 'Hold an item or section to edit it'); }
   catch (e) { toast('Could not open that list: ' + e.message, 4000); }
 }
 async function goHome() { await A.flush(); A.doc = null; A.view = 'home'; await A.store.scan(); render(); }
@@ -986,6 +1006,8 @@ app.addEventListener('click', async e => {
     case 'ftag': f.tags.has(v) ? f.tags.delete(v) : f.tags.add(v); return render();
     case 'funrated': F.setUnratedFilter(f, !f.unrated); return render();
     case 'fclear': A.filter = F.emptyFilter(d); return render();
+    case 'pgprev': A.page = Math.max(0, (A.page || 0) - 1); render(); return window.scrollTo(0, 0);
+    case 'pgnext': A.page = (A.page || 0) + 1; render(); return window.scrollTo(0, 0);
     case 'chk': { const it = M.findItem(d, id).item; return mut(() => M.setChecked(d, id, !it.isChecked)); }
     case 'star': { const it = M.findItem(d, id).item; const n = Number(v); return mut(() => M.setRating(d, id, it.rating === n ? null : n)); }
     case 'atag': A.addTags.has(v) ? A.addTags.delete(v) : A.addTags.add(v); el.classList.toggle('on'); return;
