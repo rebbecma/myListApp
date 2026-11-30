@@ -586,7 +586,7 @@ const getMode = () => { try { return localStorage.getItem('storageMode') || ''; 
 
 // Needed only for the "Add a shared list" picker. A browser API key is not a secret; it is limited to this site in Google Cloud.
 const PROJECT_NUMBER = '818363159149';
-const DEFAULT_API_KEY = '';
+const DEFAULT_API_KEY = 'AIzaSyDNCwQPgAk8hqKnBpPLJC0HDQZIeRYyMAM';
 const getApiKey = () => { try { return localStorage.getItem('gApiKey') || DEFAULT_API_KEY; } catch { return DEFAULT_API_KEY; } };
 const setApiKey = k => { try { localStorage.setItem('gApiKey', k); } catch {} };
 
