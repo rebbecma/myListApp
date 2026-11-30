@@ -4,7 +4,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1f1f23">
 <title>My Lists</title>
-<link rel="icon" href="icon.svg">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
 <style>
 :root{--bg:#1f1f23;--card:#2a2a30;--ink:#e6e6ec;--muted:#9a9aa6;--line:#3b3b44;--accent:#b79cf0;--accent-ink:#1d1330;--danger:#e0766c;--ok:#7fcf9a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -72,6 +74,7 @@ label.f{display:block;margin:12px 0 4px;color:var(--muted);font-size:13px}
 .addrow button{flex:0 0 auto}
 .addrow .nf{flex:1 1 30%;min-width:0;width:auto}
 .lbl{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}.lbl input,.lbl select{font-size:15px}.addrow .lbl{flex:1 1 30%}.addrow .lbl .row{flex-wrap:nowrap}
+.pill.shared{color:var(--accent-ink);background:var(--accent);border-color:var(--accent);font-weight:600}
 
 </style>
 </head><body>
@@ -531,8 +534,8 @@ class DriveAdapter {
     const fid = await this.dir(dir); const out = []; let page = '';
     do {
       const q = `'${fid}' in parents and trashed=false`;
-      const r = await (await this.api(`${API}/files?q=${encodeURIComponent(q)}&fields=nextPageToken,files(id,name)&pageSize=1000${page ? '&pageToken=' + page : ''}`)).json();
-      (r.files || []).forEach(f => { this.ids.set(dir + '/' + f.name, f.id); out.push(f.name); }); page = r.nextPageToken || '';
+      const r = await (await this.api(`${API}/files?q=${encodeURIComponent(q)}&fields=nextPageToken,files(id,name,shared,ownedByMe)&pageSize=1000${page ? '&pageToken=' + page : ''}`)).json();
+      this.meta ||= new Map(); (r.files || []).forEach(f => { this.ids.set(dir + '/' + f.name, f.id); this.meta.set(dir + '/' + f.name, { shared: !!f.shared, owned: f.ownedByMe !== false }); out.push(f.name); }); page = r.nextPageToken || '';
     } while (page);
     for (const l of await this.linkedLists()) if ((l.dir || 'lists') === dir && !out.includes(l.name)) out.push(l.name);
     return out;
@@ -543,9 +546,11 @@ class DriveAdapter {
     const q = `'${fid}' in parents and trashed=false`;
     const r = await (await this.api(`${API}/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=200`)).json();
     for (const f of r.files || []) { try { const d = JSON.parse(await (await this.api(`${API}/files/${f.id}?alt=media`)).text());
-      if (d.fileId && d.name) { const k = (d.dir || 'lists') + '/' + d.name; this.ids.set(k, d.fileId); this.ptr.set(k, f.id); out.push(d); } } catch {} }
+      if (d.fileId && d.name) { const k = (d.dir || 'lists') + '/' + d.name; this.ids.set(k, d.fileId); this.ptr.set(k, f.id); out.push(d);
+      this.meta ||= new Map(); let mm = { shared: true, owned: false }; try { const m = await (await this.api(`${API}/files/${d.fileId}?fields=shared,ownedByMe`)).json(); mm = { shared: m.shared !== false, owned: m.ownedByMe === true }; } catch {} this.meta.set(k, mm); } } catch {} }
     return out;
   }
+  metaOf(dir, name) { return (this.meta && this.meta.get(dir + '/' + name)) || null; }
   isLinked(dir, name) { return !!(this.ptr && this.ptr.has(dir + '/' + name)); }
   async link(fileId, name, dir = 'lists') {
     await this.api(`${API}/files/${fileId}?fields=id,name`);   // fails if this account cannot open it
@@ -620,7 +625,7 @@ class Store {
           const errs = validateDoc(doc);
           if (errs.length && !(doc.schemaVersion > SCHEMA_VERSION)) { this.problems.push({ dir, name, errors: errs }); continue; }
           this.index.set(doc.id, { id: doc.id, dir, name, kind: doc.kind, listType: doc.listType, title: doc.name, description: doc.description || '',
-            modifiedAt: doc.modifiedAt, count: (doc.categories || []).reduce((n, c) => n + (c.items || []).length, 0), newer: doc.schemaVersion > SCHEMA_VERSION });
+            modifiedAt: doc.modifiedAt, count: (doc.categories || []).reduce((n, c) => n + (c.items || []).length, 0), newer: doc.schemaVersion > SCHEMA_VERSION, share: this.adapter.metaOf ? this.adapter.metaOf(dir, name) : null });
         } catch (e) { this.problems.push({ dir, name, errors: ['Could not read this file: ' + e.message] }); }
       }
     }
@@ -647,7 +652,7 @@ class Store {
     await this.adapter.write(dir, name, JSON.stringify(doc, null, 2));
     this.loaded.set(doc.id, doc.modifiedAt);
     this.index.set(doc.id, { id: doc.id, dir, name, kind: doc.kind, listType: doc.listType, title: doc.name, description: doc.description || '',
-      modifiedAt: doc.modifiedAt, count: doc.categories.reduce((n, c) => n + c.items.length, 0), newer: false });
+      modifiedAt: doc.modifiedAt, count: doc.categories.reduce((n, c) => n + c.items.length, 0), newer: false, share: e ? e.share : null });
     return this.index.get(doc.id);
   }
   async remove(id) { const e = this.index.get(id); await this.adapter.remove(e.dir, e.name); this.index.delete(id); const m = this.lastOpened; delete m[id]; LS.set('lastOpened', m); }
@@ -880,7 +885,7 @@ function renderHome() {
   app.innerHTML = `<div class="top"><h1>My Lists</h1><button class="ghost" data-a="settings" aria-label="Settings">⚙</button></div>${banners()}
     <div class="tabs"><button data-a="tab" data-v="list" class="${A.tab === 'list' ? 'on' : ''}">My Lists</button><button data-a="tab" data-v="template" class="${A.tab === 'template' ? 'on' : ''}">My Templates</button></div>
     <div class="row"><button data-a="import">Import</button>${A.store.adapter.kind === 'drive' ? `<button data-a="addshared">Add shared ${A.tab === 'list' ? 'list' : 'template'}</button>` : ''}<span class="grow"></span><button class="primary" data-a="new">+ Add New</button></div>
-    <div id="cards">${es.map(e => `<div class="lcard" data-card="${e.id}"><div class="t">${esc(e.title)}</div><div class="m"><span class="pill">${TYPE_ICON[e.listType]}</span>${e.count} item${e.count === 1 ? '' : 's'}${e.newer ? ' · newer version, read only' : ''}</div>${e.description ? `<div class="d">${esc(e.description)}</div>` : ''}</div>`).join('') || `<p class="hint">${A.tab === 'list' ? 'No lists yet. Tap + Add New.' : 'No templates yet. Tap + Add New, or save a list as a template.'}</p>`}</div>
+    <div id="cards">${es.map(e => `<div class="lcard" data-card="${e.id}"><div class="t">${esc(e.title)}</div><div class="m"><span class="pill">${TYPE_ICON[e.listType]}</span>${e.share && e.share.owned === false ? '<span class="pill shared">Shared with you</span>' : e.share && e.share.shared ? '<span class="pill shared">Shared</span>' : ''}${e.count} item${e.count === 1 ? '' : 's'}${e.newer ? ' · newer version, read only' : ''}</div>${e.description ? `<div class="d">${esc(e.description)}</div>` : ''}</div>`).join('') || `<p class="hint">${A.tab === 'list' ? 'No lists yet. Tap + Add New.' : 'No templates yet. Tap + Add New, or save a list as a template.'}</p>`}</div>
     ${es.length ? '<p class="hint">Hold a card for more options</p>' : ''}
     <input type="file" id="fileIn" accept=".json,.md,.txt,text/markdown,text/plain,application/json" multiple hidden>`;
 }
@@ -1116,7 +1121,7 @@ async function shareSheet() {
   sheet(`<h2>Share "${esc(d.name)}"</h2><p style="color:var(--muted)">They get edit access and an email from Google. They open the app, tap <b>Add shared list</b>, and pick this list once.</p>${people.map(row).join('')}<label class="f">Google email</label><input id="se" type="email" autocomplete="off" inputmode="email" placeholder="name@gmail.com"><div class="err-t" id="sx"></div><div class="row"><button class="grow" id="sc">Close</button><button class="grow primary" id="ss">Share</button></div>`, (el, close) => {
     $('#sc', el).onclick = close;
     $('#ss', el).onclick = async () => { const em = $('#se', el).value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { $('#sx', el).textContent = 'Enter a full email address.'; return; }
-      $('#sx', el).textContent = 'Sharing...'; try { await ad.share(e.dir, e.name, em); close(); toast('Shared with ' + em, 3500); } catch (er) { $('#sx', el).textContent = 'Could not share: ' + er.message; } };
+      $('#sx', el).textContent = 'Sharing...'; try { await ad.share(e.dir, e.name, em); if (ad.meta) ad.meta.set(e.dir + '/' + e.name, { shared: true, owned: true }); e.share = { shared: true, owned: true }; close(); toast('Shared with ' + em, 3500); } catch (er) { $('#sx', el).textContent = 'Could not share: ' + er.message; } };
     el.onclick = async ev => { const r = ev.target.dataset.rm; if (!r) return; try { await ad.unshare(e.dir, e.name, r); close(); toast('Access removed'); } catch (er) { $('#sx', el).textContent = 'Could not remove: ' + er.message; } };
   });
 }

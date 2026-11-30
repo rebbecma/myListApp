@@ -1,6 +1,6 @@
 {
-  "name": "Checklists",
-  "short_name": "Checklists",
+  "name": "My Lists",
+  "short_name": "My Lists",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
