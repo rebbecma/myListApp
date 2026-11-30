@@ -66,6 +66,12 @@ label.f{display:block;margin:12px 0 4px;color:var(--muted);font-size:13px}
 .welcome{text-align:center;padding-top:14vh}.welcome h1{font-size:30px}.welcome p{color:var(--muted)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 @media print{body{background:#fff;color:#000}.top,.filters,.addrow,.fab,.handle,.sel,.hint,.banner,.sec .more{display:none!important}.item,.lcard{background:none;border:0;border-bottom:1px solid #ccc;border-radius:0;color:#000}.item .sub,.sec{color:#444}.chk{border-color:#000}.chk.on{background:#fff;color:#000}.tg{background:none;border:1px solid #888;color:#000}#app{max-width:none}}
+.addrow{flex-wrap:wrap}
+.addrow #newItem{flex:1 1 100%;font-size:17px;padding:12px 14px}
+.addrow #newCat{flex:1 1 0;min-width:0;width:auto!important}
+.addrow button{flex:0 0 auto}
+.addrow .nf{flex:1 1 30%;min-width:0;width:auto}
+.lbl{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}.lbl input,.lbl select{font-size:15px}.addrow .lbl{flex:1 1 30%}.addrow .lbl .row{flex-wrap:nowrap}
 
 </style>
 </head><body>
@@ -524,7 +530,41 @@ class DriveAdapter {
       const r = await (await this.api(`${API}/files?q=${encodeURIComponent(q)}&fields=nextPageToken,files(id,name)&pageSize=1000${page ? '&pageToken=' + page : ''}`)).json();
       (r.files || []).forEach(f => { this.ids.set(dir + '/' + f.name, f.id); out.push(f.name); }); page = r.nextPageToken || '';
     } while (page);
+    if (dir === 'lists') for (const l of await this.linkedLists()) if (!out.includes(l.name)) out.push(l.name);
     return out;
+  }
+  // Shared lists: small pointer files in "linked" remember which shared file this person picked.
+  async linkedLists() {
+    this.ptr ||= new Map(); this.ptr.clear(); const fid = await this.dir('linked'); const out = [];
+    const q = `'${fid}' in parents and trashed=false`;
+    const r = await (await this.api(`${API}/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=200`)).json();
+    for (const f of r.files || []) { try { const d = JSON.parse(await (await this.api(`${API}/files/${f.id}?alt=media`)).text());
+      if (d.fileId && d.name) { this.ids.set('lists/' + d.name, d.fileId); this.ptr.set('lists/' + d.name, f.id); out.push(d); } } catch {} }
+    return out;
+  }
+  isLinked(dir, name) { return !!(this.ptr && this.ptr.has(dir + '/' + name)); }
+  async link(fileId, name) {
+    await this.api(`${API}/files/${fileId}?fields=id,name`);   // fails if this account cannot open it
+    await this.write('linked', `link-${fileId}.json`, JSON.stringify({ fileId, name }));
+  }
+  async share(dir, name, email) {
+    const id = this.ids.get(dir + '/' + name); if (!id) throw new Error('Save the list first.');
+    await this.api(`${API}/files/${id}/permissions?sendNotificationEmail=true`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: email }) });
+  }
+  async people(dir, name) {
+    const id = this.ids.get(dir + '/' + name); if (!id) return [];
+    const r = await (await this.api(`${API}/files/${id}/permissions?fields=permissions(id,role,emailAddress,displayName)`)).json(); return r.permissions || [];
+  }
+  async unshare(dir, name, permId) { const id = this.ids.get(dir + '/' + name); await this.api(`${API}/files/${id}/permissions/${permId}`, { method: 'DELETE' }); }
+  loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load Google file picker.')); document.head.appendChild(s); }); }
+  async pick(apiKey, projectNumber) {
+    if (!(window.gapi && window.gapi.load)) await this.loadScript('https://apis.google.com/js/api.js');
+    await new Promise(r => gapi.load('picker', r)); await this.ready(true);
+    return new Promise(res => {
+      const mk = shared => { const v = new google.picker.DocsView(google.picker.ViewId.DOCS).setMimeTypes('application/json').setIncludeFolders(false); return shared ? v.setOwnedByMe(false) : v; };
+      new google.picker.PickerBuilder().addView(mk(true)).addView(mk(false)).setOAuthToken(this.token).setDeveloperKey(apiKey).setAppId(projectNumber)
+        .setCallback(d => { if (d.action === 'picked') res(d.docs[0]); else if (d.action === 'cancel') res(null); }).build().setVisible(true);
+    });
   }
   async read(dir, name) { const id = this.ids.get(dir + '/' + name); if (!id) throw new Error('File not found: ' + name); return (await this.api(`${API}/files/${id}?alt=media`)).text(); }
   async write(dir, name, text) {
@@ -535,7 +575,8 @@ class DriveAdapter {
     const r = await (await this.api(`${UP}/files?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body })).json();
     this.ids.set(key, r.id);
   }
-  async remove(dir, name) { const id = this.ids.get(dir + '/' + name); if (!id) return; await this.api(`${API}/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); this.ids.delete(dir + '/' + name); }
+  async remove(dir, name) { const key = dir + '/' + name; if (this.ptr && this.ptr.has(key)) { const pid = this.ptr.get(key); await this.api(`${API}/files/${pid}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); this.ptr.delete(key); this.ids.delete(key); return; }
+    const id = this.ids.get(dir + '/' + name); if (!id) return; await this.api(`${API}/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); this.ids.delete(dir + '/' + name); }
 }
 // The client ID is a public identifier (not a secret). Only people listed as test users on the Google project can sign in.
 const DEFAULT_CLIENT_ID = '818363159149-2641dc2s99kkvqeb0v7ni7f43um2jais.apps.googleusercontent.com';
@@ -543,7 +584,13 @@ const getClientId = () => { try { return localStorage.getItem('gClientId') || DE
 const setMode = (m, clientId) => { try { localStorage.setItem('storageMode', m); if (clientId) localStorage.setItem('gClientId', clientId); } catch {} };
 const getMode = () => { try { return localStorage.getItem('storageMode') || ''; } catch { return ''; } };
 
-return {DIRS,MemoryAdapter,FolderAdapter,saveHandle,loadHandle,folderPickerSupported,pickFolder,restoreFolder,DriveAdapter,DEFAULT_CLIENT_ID,getClientId,setMode,getMode};
+// Needed only for the "Add a shared list" picker. A browser API key is not a secret; it is limited to this site in Google Cloud.
+const PROJECT_NUMBER = '818363159149';
+const DEFAULT_API_KEY = '';
+const getApiKey = () => { try { return localStorage.getItem('gApiKey') || DEFAULT_API_KEY; } catch { return DEFAULT_API_KEY; } };
+const setApiKey = k => { try { localStorage.setItem('gApiKey', k); } catch {} };
+
+return {DIRS,MemoryAdapter,FolderAdapter,saveHandle,loadHandle,folderPickerSupported,pickFolder,restoreFolder,DriveAdapter,DEFAULT_CLIENT_ID,getClientId,setMode,getMode,PROJECT_NUMBER,DEFAULT_API_KEY,getApiKey,setApiKey};
 })();
 const MOD_STORE = (() => {
 // The store: scans folders, caches headers, saves safely, tracks last opened per device.
@@ -759,7 +806,7 @@ const { Store } = MOD_STORE;
 const S = MOD_STORAGE;
 const { markdownToLists } = MOD_MD;
 const { esc, $, $$, toast, hintOnce, sheet, ask, confirmBox, longPress, dragReorder, closeAll } = MOD_UI;
-const A = window.__app = { store: null, view: 'welcome', tab: 'list', doc: null, readOnly: false, filter: null, reorder: false, bulk: null, conflict: false, needPerm: false, saveT: null, saving: Promise.resolve() };
+const A = window.__app = { addTags: new Set(), store: null, view: 'welcome', tab: 'list', doc: null, readOnly: false, filter: null, reorder: false, bulk: null, conflict: false, needPerm: false, saveT: null, saving: Promise.resolve() };
 const app = $('#app');
 const TYPE_ICON = { task: 'Task list', checklist: 'Checklist', rating: 'Rating list', dateTracker: 'Date tracker', ordered: 'Ordered list' };
 
@@ -793,7 +840,7 @@ const rescan = async () => { await A.store.scan(); render(); };
 // ---------- saving ----------
 function mut(fn) { if (A.readOnly) return toast('This list was made by a newer version of the app, so it is read only.'); try { fn(); } catch (e) { toast(e.message); return false; } render(); queueSave(); return true; }
 function queueSave() { clearTimeout(A.saveT); A.saveT = setTimeout(() => A.flush(), 250); }
-A.flush = () => { clearTimeout(A.saveT); A.saving = A.saving.then(async () => {
+A.flush = () => { clearTimeout(A.saveT); A.saveT = null; A.saving = A.saving.then(async () => {
   if (!A.doc || A.conflict) return;
   try { await A.store.save(A.doc); } catch (e) { if (e.code === 'CONFLICT') { A.conflict = true; render(); } else if (e.code === 'AUTH') { A.needPerm = true; render(); toast('Your changes are not saved yet. Sign in to save them.', 5000); } else toast(e.message, 4000); }
 }); return A.saving; };
@@ -828,7 +875,7 @@ function renderHome() {
   const es = A.store.entries(A.tab);
   app.innerHTML = `<div class="top"><h1>My Lists</h1><button class="ghost" data-a="settings" aria-label="Settings">⚙</button></div>${banners()}
     <div class="tabs"><button data-a="tab" data-v="list" class="${A.tab === 'list' ? 'on' : ''}">My Lists</button><button data-a="tab" data-v="template" class="${A.tab === 'template' ? 'on' : ''}">My Templates</button></div>
-    <div class="row"><button data-a="import">Import</button><span class="grow"></span><button class="primary" data-a="new">+ Add New</button></div>
+    <div class="row"><button data-a="import">Import</button>${A.store.adapter.kind === 'drive' && A.tab === 'list' ? '<button data-a="addshared">Add shared list</button>' : ''}<span class="grow"></span><button class="primary" data-a="new">+ Add New</button></div>
     <div id="cards">${es.map(e => `<div class="lcard" data-card="${e.id}"><div class="t">${esc(e.title)}</div><div class="m"><span class="pill">${TYPE_ICON[e.listType]}</span>${e.count} item${e.count === 1 ? '' : 's'}${e.newer ? ' · newer version, read only' : ''}</div>${e.description ? `<div class="d">${esc(e.description)}</div>` : ''}</div>`).join('') || `<p class="hint">${A.tab === 'list' ? 'No lists yet. Tap + Add New.' : 'No templates yet. Tap + Add New, or save a list as a template.'}</p>`}</div>
     ${es.length ? '<p class="hint">Hold a card for more options</p>' : ''}
     <input type="file" id="fileIn" accept=".json,.md,.txt,text/markdown,text/plain,application/json" multiple hidden>`;
@@ -857,9 +904,23 @@ function renderList() {
 }
 const LT = () => M.LIST_TYPES[A.doc.listType];
 const emptyMsg = () => '<p class="hint">Nothing matches these filters.</p>';
+function typeInputs() {
+  const lt = A.doc.listType;
+  if (lt === 'task') return '<label class="nf lbl">Due date<input id="ndd" type="date"></label><label class="nf lbl">Due time<input id="ndt" type="time"></label><label class="nf lbl">Minutes<input id="ndu" type="number" min="0" step="1" inputmode="numeric"></label>';
+  if (lt === 'rating') return '<label class="nf lbl">Rating<select id="nr"><option value="">Unrated</option>' + [1, 2, 3, 4, 5].map(n => `<option>${n}</option>`).join('') + '</select></label>';
+  if (lt === 'dateTracker') return '<label class="nf lbl">Date and time<span class="row"><input id="nda" type="datetime-local" class="grow"><button type="button" data-a="nownew">Now</button></span></label>';
+  return '';
+}
 function addRow() {
   const cats = A.doc.categories.filter(c => c.name !== null);
-  return `<div class="addrow"><input id="newItem" placeholder="Add an item" maxlength="1000" autocomplete="off">${cats.length ? `<select id="newCat" style="width:auto"><option value="">--</option>${cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>` : ''}<button class="primary" data-a="additem">Add</button></div>`;
+  const inp = f => { const a = `data-nf="${f.id}" placeholder="${esc(f.name)}" aria-label="${esc(f.name)}"`; const o = (f.validation && f.validation.options) || [];
+    if (f.type === 'enum') return `<select ${a} class="nf"><option value="">${esc(f.name)}</option>${o.map(x => `<option>${esc(x)}</option>`).join('')}</select>`;
+    if (f.type === 'integer') return `<input ${a} class="nf" type="number" step="1" inputmode="numeric">`;
+    if (f.type === 'float') return `<input ${a} class="nf" type="number" step="any" inputmode="decimal">`;
+    if (f.type === 'boolean') return `<label class="nf" style="display:flex;gap:6px;align-items:center"><input data-nf="${f.id}" type="checkbox" style="width:auto"> ${esc(f.name)}</label>`;
+    if (f.type === 'dateTime') return `<input ${a} class="nf" type="datetime-local" title="${esc(f.name)}">`;
+    return `<input ${a} class="nf" autocomplete="off">`; };
+  return `<div class="addrow"><input id="newItem" placeholder="Add an item" enterkeyhint="done" autocapitalize="sentences" spellcheck="false" autocomplete="off">${typeInputs()}${A.doc.fields.map(inp).join('')}${A.doc.tags.length ? `<div class="chiprow" style="flex:1 1 100%">${A.doc.tags.map(t => `<button class="chip tag ${A.addTags.has(t.id) ? 'on' : ''}" data-a="atag" data-v="${t.id}" type="button">${esc(t.name)}</button>`).join('')}</div>` : ''}${cats.length ? `<select id="newCat" style="width:auto"><option value="">--</option>${cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>` : ''}<button class="primary" data-a="additem">Add</button></div>`;
 }
 function bulkBar() { return `<div class="addrow" style="position:sticky;bottom:8px"><span class="grow">${A.bulk.size} selected</span><button data-a="bulkact">Actions</button><button data-a="bulkdone">Done</button></div>`; }
 function sectionHtml(v, canReorderItems) {
@@ -886,7 +947,7 @@ function itemHtml(it, canReorder, num) {
 
 // ---------- open / close lists ----------
 async function openList(id) {
-  try { const { doc, readOnly } = await A.store.open(id); A.doc = doc; A.readOnly = readOnly; A.filter = F.emptyFilter(doc); A.reorder = false; A.bulk = null; A.conflict = false; A.view = 'list'; history.pushState({ l: id }, ''); render(); window.scrollTo(0, 0); hintOnce('item', 'Hold an item or section to edit it'); }
+  try { const { doc, readOnly } = await A.store.open(id); A.doc = doc; A.readOnly = readOnly; A.filter = F.emptyFilter(doc); A.reorder = false; A.bulk = null; A.conflict = false; A.addTags.clear(); A.view = 'list'; history.pushState({ l: id }, ''); render(); window.scrollTo(0, 0); hintOnce('item', 'Hold an item or section to edit it'); }
   catch (e) { toast('Could not open that list: ' + e.message, 4000); }
 }
 async function goHome() { await A.flush(); A.doc = null; A.view = 'home'; await A.store.scan(); render(); }
@@ -901,6 +962,7 @@ app.addEventListener('click', async e => {
   switch (a) {
     case 'pick': return chooseFolder();
     case 'drive': return driveSheet();
+    case 'addshared': return addShared();
     case 'demo': return useAdapter(new S.MemoryAdapter(), true);
     case 'perm': { if (await A.store.adapter.ready(true)) { A.needPerm = false; if (A.doc) { await A.flush(); render(); toast('Signed in and saved'); } else { await A.store.scan(); render(); } } return; }
     case 'tab': A.tab = v; return render();
@@ -917,6 +979,8 @@ app.addEventListener('click', async e => {
     case 'fclear': A.filter = F.emptyFilter(d); return render();
     case 'chk': { const it = M.findItem(d, id).item; return mut(() => M.setChecked(d, id, !it.isChecked)); }
     case 'star': { const it = M.findItem(d, id).item; const n = Number(v); return mut(() => M.setRating(d, id, it.rating === n ? null : n)); }
+    case 'atag': A.addTags.has(v) ? A.addTags.delete(v) : A.addTags.add(v); el.classList.toggle('on'); return;
+    case 'nownew': $('#nda').value = M.localDateTime(); return;
     case 'additem': return addItemFromRow();
     case 'reorder': A.reorder = !A.reorder; return render();
     case 'bsel': A.bulk.has(id) ? A.bulk.delete(id) : A.bulk.add(id); return renderKeepScroll();
@@ -925,7 +989,7 @@ app.addEventListener('click', async e => {
   }
 });
 const renderKeepScroll = () => { const y = scrollY; render(); scrollTo(0, y); };
-app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'newItem') addItemFromRow(); });
+app.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'newItem' || (e.target.dataset && e.target.dataset.nf))) addItemFromRow(); });
 app.addEventListener('change', async e => {
   const t = e.target; const a = t.dataset.a; const f = A.filter;
   if (t.id === 'fileIn') return importFiles([...t.files]);
@@ -934,7 +998,18 @@ app.addEventListener('change', async e => {
 });
 function addItemFromRow() {
   const i = $('#newItem'), c = $('#newCat'); const name = i.value.trim(); if (!name) return;
-  const ok = mut(() => M.addItem(A.doc, name, c && c.value ? c.value : null)); if (ok) { $('#newItem').focus(); }
+  const vals = {};
+  for (const f of A.doc.fields) { const el = $(`[data-nf="${f.id}"]`); if (!el) continue; const raw = f.type === 'boolean' ? (el.checked ? 'true' : '') : el.value;
+    const r = M.coerceValue(f, raw); if (!r.ok) return toast(r.error, 3500); if (r.value !== undefined) vals[f.id] = r.value; }
+  const lt = A.doc.listType; const extra = {};
+  if (lt === 'task') { const dd = $('#ndd').value, dt = $('#ndt').value, du = $('#ndu').value;
+    if (dt && !dd) return toast('Add a due date to go with the time.');
+    if (du !== '' && !(Number.isInteger(Number(du)) && Number(du) >= 0)) return toast('Minutes must be a whole number.');
+    extra.dueAt = dd ? (dt ? `${dd}T${dt}` : dd) : null; extra.duration = du === '' ? null : Number(du); }
+  if (lt === 'rating' && $('#nr').value) extra.rating = Number($('#nr').value);
+  if (lt === 'dateTracker' && $('#nda').value) extra.date = M.dateTrackerStored($('#nda').value);
+  const ok = mut(() => { const it = M.addItem(A.doc, name, c && c.value ? c.value : null); Object.assign(it, extra); Object.assign(it.values, vals); it.tagIds = [...A.addTags].filter(t => A.doc.tags.some(x => x.id === t)); });
+  if (ok) { A.addTags.clear(); render(); $('#newItem').focus(); }
 }
 
 // long press on item or section, drag reorder
@@ -967,6 +1042,7 @@ async function driveSheet() {
       catch (e) { $('#ge', el).textContent = e.message; } };
   });
 }
+const linked = e => !!(A.store.adapter.isLinked && A.store.adapter.isLinked(e.dir, e.name));
 function cardSheet(id) {
   const e = A.store.index.get(id);
   sheet(`<h2>${esc(e.title)}</h2><div class="menu">${e.kind === 'template' ? '<button data-m="from">Create a list from this template</button>' : ''}<button data-m="open">Open</button><button data-m="info">List info</button><button class="danger" data-m="del">Delete</button></div>`, (el, close) => {
@@ -974,7 +1050,7 @@ function cardSheet(id) {
       if (m === 'open') openList(id);
       if (m === 'info') { await openList(id); infoSheet(); }
       if (m === 'from') fromTemplateSheet(id);
-      if (m === 'del' && await confirmBox(`Delete "${e.title}"?`, 'The file is removed from your folder. This can\'t be undone here.')) { await A.store.remove(id); render(); toast('Deleted'); } };
+      if (m === 'del' && await confirmBox(`${linked(e) ? 'Remove' : 'Delete'} "${e.title}"?`, linked(e) ? 'This only removes it from your lists. It stays in the owner\'s Drive.' : 'The file is removed from your folder. This can\'t be undone here.', linked(e) ? 'Remove' : 'Delete')) { await A.store.remove(id); render(); toast('Deleted'); } };
   });
 }
 function newSheet() {
@@ -982,7 +1058,7 @@ function newSheet() {
   sheet(`<h2>New ${A.tab === 'list' ? 'list' : 'template'}</h2>
     ${tpls.length ? `<label class="f">Start from</label><select id="nt"><option value="">Blank list</option>${tpls.map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}</select>` : ''}
     <label class="f">Type</label><select id="ntype">${Object.entries(M.LIST_TYPES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select>
-    <label class="f">Name</label><input id="nn" maxlength="50" autocomplete="off"><label class="f">Description (optional)</label><textarea id="nd" maxlength="1000"></textarea>
+    <label class="f">Name</label><input id="nn" autocomplete="off"><label class="f">Description (optional)</label><textarea id="nd"></textarea>
     <div class="err-t" id="ne"></div><div class="row"><button class="grow" id="nc">Cancel</button><button class="grow primary" id="no">Create</button></div>`, (el, close) => {
     const tsel = $('#nt', el); if (tsel) tsel.onchange = () => { $('#ntype', el).disabled = !!tsel.value; if (tsel.value) $('#nn', el).value = A.store.index.get(tsel.value).title; };
     $('#nc', el).onclick = close;
@@ -997,7 +1073,7 @@ function newSheet() {
 }
 function fromTemplateSheet(id) {
   const e = A.store.index.get(id);
-  sheet(`<h2>Create a list from "${esc(e.title)}"</h2><label class="f">Name</label><input id="fn" maxlength="50" value="${esc(e.title)}"><label class="f"><input type="checkbox" id="fc" style="width:auto"> Clear checks, ratings and dates</label><div class="err-t" id="fe"></div><div class="row"><button class="grow" id="fx">Cancel</button><button class="grow primary" id="fo">Create</button></div>`, (el, close) => {
+  sheet(`<h2>Create a list from "${esc(e.title)}"</h2><label class="f">Name</label><input id="fn" value="${esc(e.title)}"><label class="f"><input type="checkbox" id="fc" style="width:auto"> Clear checks, ratings and dates</label><div class="err-t" id="fe"></div><div class="row"><button class="grow" id="fx">Cancel</button><button class="grow primary" id="fo">Create</button></div>`, (el, close) => {
     $('#fx', el).onclick = close;
     $('#fo', el).onclick = async () => { try { const { doc: t } = await A.store.open(id); const doc = M.listFromTemplate(t, { clearState: $('#fc', el).checked, name: $('#fn', el).value.trim() }); await A.store.save(doc); close(); A.tab = 'list'; await openList(doc.id); } catch (er) { $('#fe', el).textContent = er.message; } };
   });
@@ -1009,7 +1085,7 @@ function listMenu() {
     ${lt === 'dateTracker' ? mi('dsort', `Sort: ${d.settings.sortDirection === 'oldestFirst' ? 'Oldest first' : 'Newest first'}. Tap to switch`) : ''}
     ${mi('reorder', A.reorder ? 'Stop reordering' : 'Reorder by dragging')}${mi('bulk', 'Bulk edit')}
     ${M.LIST_TYPES[lt].hasCheck ? mi('uncheck', 'Reset all checked') + mi('delchecked', 'Delete all checked', 'danger') : ''}
-    ${mi('print', 'Print')}${mi('info', 'List info')}${d.kind === 'list' ? mi('astpl', 'Save as template') : ''}${mi('del', 'Delete this ' + d.kind, 'danger')}</div>`, (el, close) => {
+    ${A.store.adapter.kind === 'drive' && d.kind === 'list' ? mi('share', 'Share with someone') : ''}${mi('print', 'Print')}${mi('info', 'List info')}${d.kind === 'list' ? mi('astpl', 'Save as template') : ''}${mi('del', 'Delete this ' + d.kind, 'danger')}</div>`, (el, close) => {
     el.onclick = async e => { const m = e.target.dataset.m; if (!m) return; close();
       if (m === 'rename') return renameSheet();
       if (m === 'addsec') { const n = await ask('New section', '', { label: 'Name' }); if (n) mut(() => M.addCategory(d, n)); return; }
@@ -1021,12 +1097,30 @@ function listMenu() {
       if (m === 'bulk') { A.bulk = new Set(); return render(); }
       if (m === 'uncheck') return mut(() => M.resetAllChecked(d));
       if (m === 'delchecked') { if (await confirmBox('Delete all checked items?', 'They are removed from this list.')) mut(() => M.deleteAllChecked(d)); return; }
+      if (m === 'share') return shareSheet();
       if (m === 'print') return window.print();
       if (m === 'info') return infoSheet();
       if (m === 'astpl') { const t = M.listFromTemplate(d, { clearState: true }); t.kind = 'template'; await A.flush(); await A.store.save(t); toast('Saved as a template'); return; }
-      if (m === 'del' && await confirmBox(`Delete "${d.name}"?`, 'The file is removed from your folder.')) { const id = d.id; clearTimeout(A.saveT); A.doc = null; await A.store.remove(id); A.view = 'home'; history.back(); await A.store.scan(); render(); }
+      if (m === 'del' && await confirmBox(`Delete "${d.name}"?`, linked(A.store.index.get(d.id)) ? 'This only removes it from your lists. The owner keeps it.' : 'The file is removed from your folder.')) { const id = d.id; clearTimeout(A.saveT); A.doc = null; await A.store.remove(id); A.view = 'home'; history.back(); await A.store.scan(); render(); }
     };
   });
+}
+async function shareSheet() {
+  const d = A.doc, e = A.store.index.get(d.id), ad = A.store.adapter; await A.flush();
+  let people = []; try { people = await ad.people(e.dir, e.name); } catch {}
+  const row = p => `<div class="kv"><code>${esc(p.emailAddress || p.displayName || 'Someone')} (${p.role === 'owner' ? 'owner' : p.role === 'writer' ? 'can edit' : p.role})</code>${p.role === 'owner' ? '' : `<button class="danger" data-rm="${esc(p.id)}">Remove</button>`}</div>`;
+  sheet(`<h2>Share "${esc(d.name)}"</h2><p style="color:var(--muted)">They get edit access and an email from Google. They open the app, tap <b>Add shared list</b>, and pick this list once.</p>${people.map(row).join('')}<label class="f">Google email</label><input id="se" type="email" autocomplete="off" inputmode="email" placeholder="name@gmail.com"><div class="err-t" id="sx"></div><div class="row"><button class="grow" id="sc">Close</button><button class="grow primary" id="ss">Share</button></div>`, (el, close) => {
+    $('#sc', el).onclick = close;
+    $('#ss', el).onclick = async () => { const em = $('#se', el).value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { $('#sx', el).textContent = 'Enter a full email address.'; return; }
+      $('#sx', el).textContent = 'Sharing...'; try { await ad.share(e.dir, e.name, em); close(); toast('Shared with ' + em, 3500); } catch (er) { $('#sx', el).textContent = 'Could not share: ' + er.message; } };
+    el.onclick = async ev => { const r = ev.target.dataset.rm; if (!r) return; try { await ad.unshare(e.dir, e.name, r); close(); toast('Access removed'); } catch (er) { $('#sx', el).textContent = 'Could not remove: ' + er.message; } };
+  });
+}
+async function addShared() {
+  const ad = A.store.adapter; let key = S.getApiKey();
+  if (!key) { key = await ask('Google API key', '', { label: 'Needed once for the file picker. Paste the key from your Google Cloud project.', max: 200 }); if (!key) return; S.setApiKey(key); }
+  try { const doc = await ad.pick(key, S.PROJECT_NUMBER); if (!doc) return; await ad.link(doc.id, doc.name); await A.store.scan(); render(); toast('Added ' + doc.name, 3500); }
+  catch (e) { toast('Could not add that list: ' + e.message, 5000); }
 }
 async function renameSheet() {
   const d = A.doc; const n = await ask('List name', d.name, { label: 'Name' }); if (!n) return;
@@ -1093,7 +1187,7 @@ function itemSheet(id) {
 }
 function tagsSheet() {
   const d = A.doc;
-  sheet(`<h2>Tags</h2>${d.tags.map(t => `<div class="kv"><code>${esc(t.name)}</code><button data-r="${t.id}">Rename</button><button class="danger" data-x="${t.id}">Delete</button></div>`).join('') || '<p class="hint">No tags yet.</p>'}<div class="row" style="margin-top:10px"><input id="tn" maxlength="15" placeholder="New tag (up to 15 characters)" class="grow" style="flex:1"><button class="primary" id="ta">Add</button></div><div class="err-t" id="te"></div><button id="td" style="width:100%">Done</button>`, (el, close) => {
+  sheet(`<h2>Tags</h2>${d.tags.map(t => `<div class="kv"><code>${esc(t.name)}</code><button data-r="${t.id}">Rename</button><button class="danger" data-x="${t.id}">Delete</button></div>`).join('') || '<p class="hint">No tags yet.</p>'}<div class="row" style="margin-top:10px"><input id="tn" placeholder="New tag (up to 15 characters)" class="grow" style="flex:1"><button class="primary" id="ta">Add</button></div><div class="err-t" id="te"></div><button id="td" style="width:100%">Done</button>`, (el, close) => {
     const again = () => { close(); tagsSheet(); };
     $('#td', el).onclick = close;
     $('#ta', el).onclick = () => { try { M.addTag(d, $('#tn', el).value); } catch (e) { $('#te', el).textContent = e.message; return; } render(); queueSave(); again(); };
@@ -1113,7 +1207,7 @@ function fieldsSheet() {
 }
 function fieldEditor(fid) {
   const d = A.doc; const f = fid ? d.fields.find(x => x.id === fid) : null; const v = f ? f.validation : {};
-  sheet(`<h2>${f ? 'Edit field' : 'New field'}</h2><label class="f">Name</label><input id="fnm" maxlength="50" value="${esc(f ? f.name : '')}">
+  sheet(`<h2>${f ? 'Edit field' : 'New field'}</h2><label class="f">Name</label><input id="fnm" value="${esc(f ? f.name : '')}">
     <label class="f">Type</label><select id="fty" ${f ? 'disabled' : ''}>${M.FIELD_TYPES.map(t => `<option ${f && f.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select><div id="fx"></div>
     <div class="err-t" id="fe"></div><div class="row">${f ? '<button class="danger" id="fdl">Delete</button>' : ''}<span class="grow"></span><button id="fc">Cancel</button><button class="primary" id="fs">Save</button></div>`, (el, close) => {
     const drawX = () => { const t = $('#fty', el).value; $('#fx', el).innerHTML = t === 'enum' ? `<label class="f">Options (one per line)</label><textarea id="fo">${esc((v.options || []).join('\n'))}</textarea>`
@@ -1173,6 +1267,14 @@ const pickType = name => new Promise(res => sheet(`<h2>Import ${esc(name)}</h2><
   $('#sheetRoot').lastChild.addEventListener('pointerdown', e => { if (e.target.classList.contains('back')) res(null); });
 }));
 
+async function refreshOpenList() {
+  if (A.view !== 'list' || A.conflict || A.saveT || document.hidden) return;
+  if ($('#sheetRoot').children.length || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) || A.bulk || A.reorder) return;
+  try { const e = A.store.index.get(A.doc.id); const disk = JSON.parse(await A.store.adapter.read(e.dir, e.name));
+    if (disk.modifiedAt !== A.store.loaded.get(A.doc.id)) { await A.flush(); const { doc, readOnly } = await A.store.open(A.doc.id); A.doc = doc; A.readOnly = readOnly; render(); } } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshOpenList(); });
+setInterval(refreshOpenList, 20000);
 boot();
 
 
