@@ -90,7 +90,7 @@ const LIST_TYPES = {
   dateTracker: { label: 'Date tracker', maxFields: 3, hasCheck: false },
   ordered:     { label: 'Ordered list', maxFields: 9, hasCheck: false },
 };
-const LIMITS = { categories: 100, items: 1000, tags: 100, fields: 100, name: 50, desc: 1000, tag: 15, fieldName: 50, text: 1000 };
+const LIMITS = { categories: 100, items: 5000, tags: 100, fields: 100, name: 50, desc: 1000, tag: 15, fieldName: 50, text: 1000 };
 const ID_SPEC = { c: [2, LIMITS.categories], i: [3, LIMITS.items], t: [2, LIMITS.tags], f: [2, LIMITS.fields] };
 const FIELD_TYPES = ['string', 'enum', 'integer', 'float', 'boolean', 'dateTime'];
 
@@ -111,11 +111,11 @@ function slug(name) {
 }
 const fileNameFor = doc => `${slug(doc.name)}-${doc.id.slice(0, 8)}.json`;
 
-// ---- ids: lowest unused number, reused after deletion ----
+// ---- ids: prefix + base-36 number (0-9, a-z), lowest unused, reused after deletion; old decimal ids stay valid ----
 function lowestFreeId(prefix, used) {
   const [width, max] = ID_SPEC[prefix];
   const set = new Set(used);
-  for (let n = 0; n < max; n++) { const id = prefix + String(n).padStart(width, '0'); if (!set.has(id)) return id; }
+  for (let n = 0; n < max; n++) { const id = prefix + n.toString(36).padStart(width, '0'); if (!set.has(id)) return id; }
   return null;
 }
 const allItems = doc => doc.categories.flatMap(c => c.items);
@@ -310,7 +310,7 @@ function dueAtDate(s) {
 const dateTrackerStored = s => (s && s.length === 16 ? s + ':00' : s);   // always store seconds
 
 // ---- validation of a whole file (import / open) ----
-const RE = { c: /^c\d{2}$/, i: /^i\d{3}$/, t: /^t\d{2}$/, f: /^f\d{2}$/ };
+const RE = { c: /^c[0-9a-z]{2}$/, i: /^i[0-9a-z]{3}$/, t: /^t[0-9a-z]{2}$/, f: /^f[0-9a-z]{2}$/ };
 function validateDoc(d) {
   const errs = []; const bad = m => errs.push(m);
   if (!d || typeof d !== 'object' || Array.isArray(d)) return ['This is not a list file.'];
@@ -342,7 +342,7 @@ function validateDoc(d) {
       if (d.listType === 'rating' && it.rating != null && !(Number.isInteger(it.rating) && it.rating >= 1 && it.rating <= 5)) bad(`Item ${it.id} has an invalid rating.`);
     }
   }
-  if (count > LIMITS.items) bad('Too many items (limit 1,000).');
+  if (count > LIMITS.items) bad('Too many items (limit 5,000).');
   return errs.slice(0, 8);
 }
 
