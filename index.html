@@ -1324,8 +1324,12 @@ function itemSheet(id) {
 }
 function tagsSheet() {
   const d = A.doc;
-  sheet(`<h2>Tags</h2>${d.tags.map((t, n) => `<div class="kv"><code>${esc(t.name)}</code><button data-mu="${t.id}" aria-label="Move up" ${n === 0 ? 'disabled' : ''}>↑</button><button data-md="${t.id}" aria-label="Move down" ${n === d.tags.length - 1 ? 'disabled' : ''}>↓</button><button data-r="${t.id}">Rename</button><button class="danger" data-x="${t.id}">Delete</button></div>`).join('') || '<p class="hint">No tags yet.</p>'}<div class="row" style="margin-top:10px"><input id="tn" placeholder="New tag (up to 15 characters)" class="grow" style="flex:1"><button class="primary" id="ta">Add</button></div><div class="err-t" id="te"></div><button id="td" style="width:100%">Done</button>`, (el, close) => {
+  sheet(`<h2>Tags</h2>${d.tags.map((t, n) => `<div class="kv" data-tid="${t.id}"><span class="handle th" aria-label="Drag to reorder">≡</span><code>${esc(t.name)}</code><button data-r="${t.id}">Rename</button><button class="danger" data-x="${t.id}">Delete</button></div>`).join('') || '<p class="hint">No tags yet.</p>'}<div class="row" style="margin-top:10px"><input id="tn" placeholder="New tag (up to 15 characters)" class="grow" style="flex:1"><button class="primary" id="ta">Add</button></div><div class="err-t" id="te"></div><button id="td" style="width:100%">Done</button>`, (el, close) => {
     const again = () => { close(); tagsSheet(); };
+    dragReorder(el, { handle: '.th', rowSel: '.kv', idAttr: 'data-tid', onDrop: (drag, target, after) => {
+      let to = d.tags.findIndex(t => t.id === target) + (after ? 1 : 0); const from = d.tags.findIndex(t => t.id === drag); if (from < to) to--;
+      if (from === to) return; close(); mut(() => M.moveTag(d, drag, to)); tagsSheet();
+    } });
     $('#td', el).onclick = close;
     $('#ta', el).onclick = () => { try { M.addTag(d, $('#tn', el).value); } catch (e) { $('#te', el).textContent = e.message; return; } render(); queueSave(); again(); };
     $('#tn', el).onkeydown = e => { if (e.key === 'Enter') $('#ta', el).click(); };
