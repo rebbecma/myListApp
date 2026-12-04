@@ -1069,6 +1069,8 @@ function addSheet() {
 
 // long press on item or section, drag reorder
 longPress(app, '.item', el => { if (A.bulk || A.view !== 'list') return; itemSheet(el.dataset.id); });
+// Double click (mouse) opens the item editor, same as a long press on touch. Ignore the check box, handles and selectors.
+app.addEventListener('dblclick', e => { if (A.bulk || A.view !== 'list' || A.reorder || A.readOnly) return; const el = e.target.closest('.item'); if (!el || e.target.closest('[data-a],[data-nolp],input,button,select')) return; getSelection().removeAllRanges(); itemSheet(el.dataset.id); });
 longPress(app, '.sec', el => { if (A.view !== 'list' || A.reorder) return; sectionSheet(el.dataset.cat); });
 longPress(app, '.lcard', el => cardSheet(el.dataset.card));
 dragReorder(app, { handle: '.ih', rowSel: '.item', idAttr: 'data-id', zoneSel: '.secbody', onDrop: (drag, target, after, isRow) => mut(() => {
