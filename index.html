@@ -79,6 +79,20 @@ label.f{display:block;margin:12px 0 4px;color:var(--muted);font-size:13px}
 .pager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 80px;font-size:13px;color:var(--muted);text-align:center}.pager button:disabled{opacity:.4}
 .sec[data-a]{cursor:pointer}.sec .arr{width:14px;font-size:12px}
 
+#printArea{display:none}
+@media print{
+  #app,#sheetRoot,#toast,.fab{display:none!important}
+  body{background:#fff!important}
+  #printArea{display:block!important;font:10pt/1.25 Arial,Helvetica,sans-serif;color:#000;background:#fff}
+  #printArea h1{font-size:12pt;margin:0 0 4pt}
+  #printArea table{width:100%;border-collapse:collapse}
+  #printArea th{text-align:left;font-size:8pt;border-bottom:1px solid #000;padding:1pt 3pt}
+  #printArea td{padding:1.5pt 3pt;border-bottom:.5px solid #ccc;vertical-align:top;font-size:10pt}
+  #printArea tr{break-inside:avoid}
+  #printArea .psec td{background:#e6e6e6;font-weight:bold;font-size:9pt;border-bottom:1px solid #999;break-after:avoid}
+  #printArea .pb{width:14pt;text-align:center}#printArea .ptg{font-size:8.5pt;color:#333}
+}
+
 </style>
 </head><body>
 <div id="app"></div><div id="sheetRoot"></div><div id="toast"></div>
@@ -903,6 +917,71 @@ function renderHome() {
 const foldKey = id => 'fold:' + id;
 function folded() { if (A.foldFor !== A.doc.id) { A.foldFor = A.doc.id; try { A.fold = new Set(JSON.parse(localStorage.getItem(foldKey(A.doc.id)) || '[]')); } catch { A.fold = new Set(); } } return A.fold; }
 function saveFold() { try { A.fold.size ? localStorage.setItem(foldKey(A.doc.id), JSON.stringify([...A.fold])) : localStorage.removeItem(foldKey(A.doc.id)); } catch {} }
+
+// ---------- printing: per list, per device settings (columns, paper, orientation) ----------
+const PAPER = { letter: ['Letter, 8.5 x 11 in', 8.5, 11], legal: ['Legal, 8.5 x 14 in', 8.5, 14], tabloid: ['Tabloid, 11 x 17 in', 11, 17] };
+const printKey = id => 'print:' + id;
+function printPrefs() { const base = { off: [], paper: 'letter', orient: 'auto' }; try { return { ...base, ...JSON.parse(localStorage.getItem(printKey(A.doc.id)) || '{}') }; } catch { return base; } }
+function printCols() {
+  const d = A.doc, lt = d.listType, cols = [];
+  if (M.LIST_TYPES[lt].hasCheck) cols.push({ k: 'check', label: 'Check box' });
+  cols.push({ k: 'name', label: 'Item', locked: true });
+  if (lt === 'task') cols.push({ k: 'due', label: 'Due' }, { k: 'dur', label: 'Duration' });
+  if (lt === 'rating') cols.push({ k: 'rating', label: 'Rating' });
+  if (lt === 'dateTracker') cols.push({ k: 'date', label: 'Date' });
+  d.fields.forEach(f => cols.push({ k: f.id, label: f.name, f }));
+  if (d.tags.length) cols.push({ k: 'tags', label: 'Tags' });
+  return cols;
+}
+function printCell(it, c) {
+  const d = A.doc;
+  switch (c.k) {
+    case 'check': return it.isChecked ? '&#9745;' : '&#9744;';
+    case 'name': return esc(it.name);
+    case 'due': return esc(fmtDate(it.dueAt));
+    case 'dur': return it.duration == null ? '' : esc(it.duration);
+    case 'rating': return it.rating ? '&#9733;'.repeat(it.rating) : '';
+    case 'date': return esc(fmtDate(it.date));
+    case 'tags': return esc(it.tagIds.map(t => (d.tags.find(x => x.id === t) || {}).name).filter(Boolean).join(', '));
+    default: { const v = it.values[c.k]; if (v === undefined || v === null || v === '') return ''; return esc(c.f.type === 'boolean' ? (v ? 'Yes' : '') : c.f.type === 'dateTime' ? fmtDate(v) : String(v)); }
+  }
+}
+function printHtml(cols) {   // prints what is on screen: the current filter, every section open, no paging
+  const d = A.doc, n = cols.length; const head = cols.map(c => `<th class="${c.k === 'check' ? 'pb' : ''}">${c.k === 'check' ? '' : esc(c.label)}</th>`).join('');
+  const rows = F.viewOf(d, A.filter).map(v => {
+    if (!v.items.length) return '';
+    const hdr = v.category ? `<tr class="psec"><td colspan="${n}">${esc(catLabel(v.category))}</td></tr>` : '';
+    return hdr + v.items.map(it => `<tr>${cols.map(c => `<td class="${c.k === 'check' ? 'pb' : c.k === 'tags' ? 'ptg' : ''}">${printCell(it, c)}</td>`).join('')}</tr>`).join('');
+  }).join('');
+  return `<h1>${esc(d.name)}</h1><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+function printNow(pr) {
+  const all = printCols(), cols = all.filter(c => c.locked || !pr.off.includes(c.k));
+  const landscape = pr.orient === 'landscape' || (pr.orient === 'auto' && cols.filter(c => c.k !== 'check').length > 3);
+  const [, w, h] = PAPER[pr.paper] || PAPER.letter; const page = landscape ? `${h}in ${w}in` : `${w}in ${h}in`;
+  document.querySelectorAll('#printArea,#pageStyle').forEach(e => e.remove());
+  const st = document.createElement('style'); st.id = 'pageStyle'; st.textContent = `@page{size:${page};margin:.5in}`; document.head.appendChild(st);
+  const area = document.createElement('div'); area.id = 'printArea'; area.innerHTML = printHtml(cols); document.body.appendChild(area);
+  window.addEventListener('afterprint', () => document.querySelectorAll('#printArea,#pageStyle').forEach(e => e.remove()), { once: true });
+  setTimeout(() => window.print(), 50);
+}
+function printSheet() {
+  const d = A.doc, pr = printPrefs(), cols = printCols();
+  const note = () => '';
+  sheet(`<h2>Print</h2><p class="hint" style="text-align:left;margin:0 0 6px">Prints what is on screen now, with the current filters.</p><label class="f">Columns</label>
+    ${cols.map(c => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="checkbox" data-col="${c.k}" style="width:auto" ${c.locked || !pr.off.includes(c.k) ? 'checked' : ''} ${c.locked ? 'disabled' : ''}> ${esc(c.label)}</label>`).join('')}
+    <label class="f">Paper</label><select id="ppaper">${Object.entries(PAPER).map(([k, v]) => `<option value="${k}" ${pr.paper === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
+    <label class="f">Orientation</label><select id="porient"><option value="auto" ${pr.orient === 'auto' ? 'selected' : ''}>Automatic (landscape when more than 3 columns)</option><option value="portrait" ${pr.orient === 'portrait' ? 'selected' : ''}>Portrait</option><option value="landscape" ${pr.orient === 'landscape' ? 'selected' : ''}>Landscape</option></select>
+    <div class="row" style="margin-top:14px"><span class="grow"></span><button id="pcx">Cancel</button><button class="primary" id="pgo">Print</button></div>`, (el, close) => {
+    $('#pcx', el).onclick = close;
+    $('#pgo', el).onclick = () => {
+      const next = { off: [...el.querySelectorAll('[data-col]')].filter(i => !i.checked && !i.disabled).map(i => i.dataset.col), paper: $('#ppaper', el).value, orient: $('#porient', el).value };
+      try { localStorage.setItem(printKey(d.id), JSON.stringify(next)); } catch {}
+      close(); printNow(next);
+    };
+  });
+}
+
 const PAGE_SIZE = 100;
 function paginate(view, page) {   // slice the flattened visible items into pages, keeping section grouping
   const total = view.reduce((n, v) => n + v.items.length, 0); const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -1156,7 +1235,7 @@ function listMenu() {
       if (m === 'uncheck') return mut(() => M.resetAllChecked(d));
       if (m === 'delchecked') { if (await confirmBox('Delete all checked items?', 'They are removed from this list.')) mut(() => M.deleteAllChecked(d)); return; }
       if (m === 'share') return shareSheet();
-      if (m === 'print') return window.print();
+      if (m === 'print') return printSheet();
       if (m === 'info') return infoSheet();
       if (m === 'astpl') { const t = M.listFromTemplate(d, { clearState: true }); t.kind = 'template'; await A.flush(); await A.store.save(t); toast('Saved as a template'); return; }
       if (m === 'del' && await confirmBox(`Delete "${d.name}"?`, linked(A.store.index.get(d.id)) ? 'This only removes it from your lists. The owner keeps it.' : 'The file is removed from your folder.')) { const id = d.id; clearTimeout(A.saveT); A.doc = null; await A.store.remove(id); A.view = 'home'; history.back(); await A.store.scan(); render(); }
