@@ -92,6 +92,7 @@ label.f{display:block;margin:12px 0 4px;color:var(--muted);font-size:13px}
   #printArea .psec td{background:#e6e6e6;font-weight:bold;font-size:9pt;border-bottom:1px solid #999;break-after:avoid}
   #printArea .pb{width:14pt;text-align:center}#printArea .ptg{font-size:8.5pt;color:#333}
 }
+@media print{#printArea .phead{display:flex;justify-content:space-between;align-items:baseline;gap:12pt;margin-bottom:4pt}#printArea .phead h1{margin:0}#printArea .pfilt{font-size:9pt;text-align:right}}
 
 </style>
 </head><body>
@@ -946,6 +947,14 @@ function printCell(it, c) {
     default: { const v = it.values[c.k]; if (v === undefined || v === null || v === '') return ''; return esc(c.f.type === 'boolean' ? (v ? 'Yes' : '') : c.f.type === 'dateTime' ? fmtDate(v) : String(v)); }
   }
 }
+function filterText() {   // plain words for the filters in effect, shown on the printout
+  const d = A.doc, f = A.filter, out = [];
+  const lab = { done: 'Done', notDone: 'Not Done', pastDue: 'Past Due', doToday: 'Do Today', checked: 'Checked', unchecked: 'Unchecked' };
+  if (f.status) out.push(lab[f.status]); if (f.check) out.push(lab[f.check]);
+  if (f.unrated) out.push('Unrated'); if (f.rating) out.push(`Rating ${f.rating.op} ${f.rating.value}`); if (f.date) out.push(`Date ${f.date.op} ${f.date.value}`);
+  f.tags.forEach(t => { const x = d.tags.find(y => y.id === t); if (x) out.push(x.name); });
+  return out.join(', ');
+}
 function printHtml(cols) {   // prints what is on screen: the current filter, every section open, no paging
   const d = A.doc, n = cols.length; const head = cols.map(c => `<th class="${c.k === 'check' ? 'pb' : ''}">${c.k === 'check' ? '' : esc(c.label)}</th>`).join('');
   const rows = F.viewOf(d, A.filter).map(v => {
@@ -953,7 +962,7 @@ function printHtml(cols) {   // prints what is on screen: the current filter, ev
     const hdr = v.category ? `<tr class="psec"><td colspan="${n}">${esc(catLabel(v.category))}</td></tr>` : '';
     return hdr + v.items.map(it => `<tr>${cols.map(c => `<td class="${c.k === 'check' ? 'pb' : c.k === 'tags' ? 'ptg' : ''}">${printCell(it, c)}</td>`).join('')}</tr>`).join('');
   }).join('');
-  return `<h1>${esc(d.name)}</h1><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+  const ft = filterText(); return `<div class="phead"><h1>${esc(d.name)}</h1>${ft ? `<div class="pfilt">Filters Applied: ${esc(ft)}</div>` : ''}</div><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 function printNow(pr) {
   const all = printCols(), cols = all.filter(c => c.locked || !pr.off.includes(c.k));
@@ -1341,10 +1350,14 @@ function tagsSheet() {
 }
 function fieldsSheet() {
   const d = A.doc; const max = LT().maxFields;
-  sheet(`<h2>Custom fields</h2><p style="color:var(--muted)">${d.fields.length} of ${max} used</p>${d.fields.map((f, n) => `<div class="kv"><code>${esc(f.name)} (${f.type})</code><button data-u="${f.id}" ${n === 0 ? 'disabled' : ''}>↑</button><button data-dn="${f.id}" ${n === d.fields.length - 1 ? 'disabled' : ''}>↓</button><button data-e="${f.id}">Edit</button></div>`).join('')}
+  sheet(`<h2>Custom fields</h2><p style="color:var(--muted)">${d.fields.length} of ${max} used</p>${d.fields.map(f => `<div class="kv" data-fid="${f.id}"><span class="handle fh" aria-label="Drag to reorder">≡</span><code>${esc(f.name)} (${f.type})</code><button data-e="${f.id}">Edit</button></div>`).join('')}
     ${d.fields.length < max ? '<button id="fa" style="width:100%;margin-top:8px">Add a field</button>' : ''}<button id="fd" style="width:100%;margin-top:8px">Done</button>`, (el, close) => {
+    dragReorder(el, { handle: '.fh', rowSel: '.kv', idAttr: 'data-fid', onDrop: (drag, target, after) => {
+      let to = d.fields.findIndex(f => f.id === target) + (after ? 1 : 0); const from = d.fields.findIndex(f => f.id === drag); if (from < to) to--;
+      if (from === to) return; close(); mut(() => M.moveField(d, drag, to)); fieldsSheet();
+    } });
     $('#fd', el).onclick = close; const fa = $('#fa', el); if (fa) fa.onclick = () => { close(); fieldEditor(null); };
-    el.onclick = e => { const u = e.target.dataset.u, ed = e.target.dataset.e, dn = e.target.dataset.dn; if (dn) { close(); mut(() => M.moveField(d, dn, d.fields.findIndex(f => f.id === dn) + 1)); fieldsSheet(); } if (u) { close(); mut(() => M.moveField(d, u, d.fields.findIndex(f => f.id === u) - 1)); fieldsSheet(); } if (ed) { close(); fieldEditor(ed); } };
+    el.onclick = e => { const ed = e.target.dataset.e; if (ed) { close(); fieldEditor(ed); } };
   });
 }
 function fieldEditor(fid) {
