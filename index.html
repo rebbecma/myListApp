@@ -935,7 +935,7 @@ function renderList() {
     <div class="filters">${chips}${filt}</div>
     <div id="body">${body}${shown === 0 && !view.some(v => v.folded) && d.categories.some(c => c.items.length) ? emptyMsg() : ''}</div>
     ${pg && pg.pages > 1 ? `<div class="pager"><button data-a="pgprev" ${pg.page === 0 ? 'disabled' : ''}>Previous</button><span>Items ${pg.from} to ${pg.to} of ${pg.total}<br>Page ${pg.page + 1} of ${pg.pages}</span><button data-a="pgnext" ${pg.page >= pg.pages - 1 ? 'disabled' : ''}>Next</button></div>` : ''}
-    ${A.bulk ? bulkBar() : A.readOnly ? '' : '<button class="primary fab" data-a="openadd">+ Add item</button>'}`;
+    ${A.bulk ? bulkBar() : A.reorder ? '<button class="primary fab" data-a="reorder">Done reordering</button>' : A.readOnly ? '' : '<button class="primary fab" data-a="openadd">+ Add item</button>'}`;
 }
 const LT = () => M.LIST_TYPES[A.doc.listType];
 const emptyMsg = () => '<p class="hint">Nothing matches these filters.</p>';
