@@ -738,10 +738,12 @@ class Store {
     const errs = validateDoc(doc); if (errs.length) throw new Error('Not saved: ' + errs[0]);
     const dir = doc.kind === 'template' ? 'templates' : 'lists';
     const name = e ? e.name : fileNameFor(doc);
-    await this.adapter.write(dir, name, JSON.stringify(doc, null, 2));
-    this.loaded.set(doc.id, doc.modifiedAt); this.base.set(doc.id, JSON.stringify(doc)); (this.mine.get(doc.id) || this.mine.set(doc.id, new Set()).get(doc.id)).add(doc.modifiedAt);
+    // Snapshot first: edits made while the write is in flight must not change what we record as saved.
+    const stamp = doc.modifiedAt, snap = JSON.stringify(doc), text = JSON.stringify(doc, null, 2);
+    await this.adapter.write(dir, name, text);
+    this.loaded.set(doc.id, stamp); this.base.set(doc.id, snap); (this.mine.get(doc.id) || this.mine.set(doc.id, new Set()).get(doc.id)).add(stamp);
     this.index.set(doc.id, { id: doc.id, dir, name, kind: doc.kind, listType: doc.listType, title: doc.name, description: doc.description || '',
-      modifiedAt: doc.modifiedAt, count: doc.categories.reduce((n, c) => n + c.items.length, 0), newer: false, share: e ? e.share : null });
+      modifiedAt: stamp, count: doc.categories.reduce((n, c) => n + c.items.length, 0), newer: false, share: e ? e.share : null });
     return this.index.get(doc.id);
   }
   async remove(id) { const e = this.index.get(id); await this.adapter.remove(e.dir, e.name); this.index.delete(id); const m = this.lastOpened; delete m[id]; LS.set('lastOpened', m); }
