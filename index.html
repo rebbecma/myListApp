@@ -147,6 +147,7 @@ const usedIds = (doc, prefix) => ({
   t: () => doc.tags.map(t => t.id), f: () => doc.fields.map(f => f.id),
 }[prefix]());
 class LimitError extends Error {}
+function nextIdFor(doc, prefix, what) { return nextId(doc, prefix, what); }
 function nextId(doc, prefix, what) {
   const id = lowestFreeId(prefix, usedIds(doc, prefix));
   if (!id) throw new LimitError(`This list already has the most ${what} it can hold.`);
@@ -395,7 +396,62 @@ function listFromTemplate(tpl, { clearState = false, name } = {}) {
   return d;
 }
 
-return {SCHEMA_VERSION,LIST_TYPES,LIMITS,FIELD_TYPES,nowIso,chars,clip,uuid,slug,fileNameFor,lowestFreeId,allItems,hasCheck,activeCount,usedIds,LimitError,createList,itemDefaults,findCategory,findItem,uncategorized,addCategory,renameCategory,deleteCategory,moveCategory,addItem,deleteItem,moveItem,setItemName,toggleItemTag,setChecked,setRating,setItemProp,resetAllChecked,deleteAllChecked,addTag,renameTag,moveTag,deleteTag,defaultValidation,addField,updateField,deleteField,moveField,coerceValue,setFieldValue,localDate,localDateTime,dueAtDate,dateTrackerStored,validateDoc,migrate,listFromTemplate};
+
+// ---- three-way merge: apply what THIS device changed (base -> local) on top of what is now on disk (remote) ----
+// Used when someone else saved while we were editing, so nobody's edits are lost. Returns the merged doc, or null if it cannot be merged safely.
+function mergeDocs(base, local, remote) {
+  const J = JSON.stringify, clone = x => JSON.parse(JSON.stringify(x));
+  const out = clone(remote);
+  const index = d => { const m = new Map(); d.categories.forEach(c => c.items.forEach(i => m.set(i.id, { item: i, cat: c.id }))); return m; };
+  const B = index(base), L = index(local); let R = index(out);
+  const catOf = id => out.categories.find(c => c.id === id) || out.categories.find(c => c.name === null) || out.categories[0];
+  const dropItem = id => { out.categories.forEach(c => { c.items = c.items.filter(i => i.id !== id); }); };
+  // categories added / renamed / reordered here
+  for (const c of local.categories) {
+    const bc = base.categories.find(x => x.id === c.id), oc = out.categories.find(x => x.id === c.id);
+    if (!bc && !oc) out.categories.push({ ...clone(c), items: [] });
+    else if (bc && oc && c.name !== bc.name) oc.name = c.name;
+  }
+  const bcOrder = base.categories.map(c => c.id), lcOrder = local.categories.map(c => c.id);
+  if (J(bcOrder) !== J(lcOrder)) { const pos = id => { const k = lcOrder.indexOf(id); return k < 0 ? 1e9 : k; }; out.categories.sort((a, b) => pos(a.id) - pos(b.id)); }
+  // items deleted here
+  for (const id of B.keys()) if (!L.has(id)) dropItem(id);
+  R = index(out);
+  // items added or changed here
+  for (const [id, x] of L) {
+    const bx = B.get(id), rx = R.get(id);
+    if (!bx) {   // new on this device
+      const it = clone(x.item);
+      if (rx && J(rx.item) !== J(it)) it.id = nextId(out, 'i', 'items');   // the other person picked the same id for a different item
+      else if (rx) continue;
+      catOf(x.cat).items.push(it); R = index(out);
+    } else if (J(bx.item) !== J(x.item)) {   // changed here
+      if (rx) { dropItem(id); }
+      catOf(x.cat).items.push(clone(x.item)); R = index(out);
+    }
+  }
+  // item order, only in sections whose order was changed here
+  for (const lc of local.categories) {
+    const bc = base.categories.find(x => x.id === lc.id); const oc = out.categories.find(x => x.id === lc.id); if (!oc) continue;
+    const lids = lc.items.map(i => i.id), bids = bc ? bc.items.map(i => i.id) : [];
+    if (J(lids) !== J(bids)) { const pos = id => { const k = lids.indexOf(id); return k < 0 ? 1e9 : k; }; oc.items = oc.items.map((it, n) => [it, n]).sort((a, b) => (pos(a[0].id) - pos(b[0].id)) || (a[1] - b[1])).map(a => a[0]); }
+  }
+  // tags and fields, by id
+  const mergeById = (key, strip) => {
+    const bm = new Map(base[key].map(x => [x.id, x])), lm = new Map(local[key].map(x => [x.id, x]));
+    for (const x of local[key]) { const b = bm.get(x.id), o = out[key].findIndex(y => y.id === x.id); if (!b || J(b) !== J(x)) { if (o >= 0) out[key][o] = clone(x); else out[key].push(clone(x)); } }
+    for (const id of bm.keys()) if (!lm.has(id)) { out[key] = out[key].filter(y => y.id !== id); strip(id); }
+    const lo = local[key].map(x => x.id), bo = base[key].map(x => x.id);
+    if (J(lo) !== J(bo)) { const pos = id => { const k = lo.indexOf(id); return k < 0 ? 1e9 : k; }; out[key].sort((a, b) => pos(a.id) - pos(b.id)); }
+  };
+  mergeById('tags', id => out.categories.forEach(c => c.items.forEach(i => { i.tagIds = (i.tagIds || []).filter(t => t !== id); })));
+  mergeById('fields', id => out.categories.forEach(c => c.items.forEach(i => { if (i.values) delete i.values[id]; })));
+  for (const k of ['name', 'description', 'settings']) if (J(local[k]) !== J(base[k])) out[k] = clone(local[k]);
+  out.modifiedAt = nowIso();
+  return validateDoc(out).length ? null : out;
+}
+
+return {SCHEMA_VERSION,LIST_TYPES,LIMITS,FIELD_TYPES,nowIso,chars,clip,uuid,slug,fileNameFor,lowestFreeId,allItems,hasCheck,activeCount,usedIds,LimitError,nextIdFor,createList,itemDefaults,findCategory,findItem,uncategorized,addCategory,renameCategory,deleteCategory,moveCategory,addItem,deleteItem,moveItem,setItemName,toggleItemTag,setChecked,setRating,setItemProp,resetAllChecked,deleteAllChecked,addTag,renameTag,moveTag,deleteTag,defaultValidation,addField,updateField,deleteField,moveField,coerceValue,setFieldValue,localDate,localDateTime,dueAtDate,dateTrackerStored,validateDoc,migrate,listFromTemplate,mergeDocs};
 })();
 const MOD_FILTERS = (() => {
 // Filters and view sorting. Every selected filter must match (AND), per the vision doc.
@@ -629,13 +685,13 @@ return {DIRS,MemoryAdapter,FolderAdapter,saveHandle,loadHandle,folderPickerSuppo
 })();
 const MOD_STORE = (() => {
 // The store: scans folders, caches headers, saves safely, tracks last opened per device.
-const { validateDoc, migrate, fileNameFor, nowIso, SCHEMA_VERSION } = MOD_MODEL;
+const { validateDoc, migrate, fileNameFor, nowIso, mergeDocs, SCHEMA_VERSION } = MOD_MODEL;
 const { DIRS } = MOD_STORAGE;
 const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const CONFLICT_RE = /(sync-conflict|conflicted copy| \(\d+\)\.json$)/i;
 
 class Store {
-  constructor(adapter) { this.adapter = adapter; this.index = new Map(); this.problems = []; this.conflicts = []; this.loaded = new Map(); }
+  constructor(adapter) { this.adapter = adapter; this.index = new Map(); this.problems = []; this.conflicts = []; this.loaded = new Map(); this.base = new Map(); this.mine = new Map(); this.merged = false; }
   get lastOpened() { return LS.get('lastOpened', {}); }
   touchOpened(id) { const m = this.lastOpened; m[id] = nowIso(); LS.set('lastOpened', m); }
 
@@ -662,21 +718,28 @@ class Store {
   async open(id) {
     const e = this.index.get(id); const doc = JSON.parse(await this.adapter.read(e.dir, e.name));
     const { readOnly } = migrate(doc);
-    this.loaded.set(id, doc.modifiedAt); this.touchOpened(id);
+    this.loaded.set(id, doc.modifiedAt); this.base.set(id, JSON.stringify(doc)); this.mine.set(id, new Set()); this.touchOpened(id);
     return { doc, entry: e, readOnly };
   }
-  // Save: refuse if the file changed on disk since we loaded it.
+  // Save: if someone else saved since we loaded, merge their changes with ours instead of refusing.
   async save(doc) {
     const e = this.index.get(doc.id);
     if (e) {
       const disk = JSON.parse(await this.adapter.read(e.dir, e.name));
-      if (disk.modifiedAt !== this.loaded.get(doc.id)) { const err = new Error('This list was changed somewhere else. Reload it before editing again.'); err.code = 'CONFLICT'; throw err; }
+      const mine = this.mine.get(doc.id) || new Set();
+      // A read of our own earlier save (the cloud can lag a moment) is not a conflict.
+      if (disk.modifiedAt !== this.loaded.get(doc.id) && !mine.has(disk.modifiedAt)) {
+        const base = this.base.get(doc.id); migrate(disk);
+        const merged = base ? mergeDocs(JSON.parse(base), doc, disk) : null;
+        if (!merged) { const err = new Error('This list was changed somewhere else. Reload it before editing again.'); err.code = 'CONFLICT'; throw err; }
+        for (const k of Object.keys(doc)) delete doc[k]; Object.assign(doc, merged); this.merged = true;
+      }
     }
     const errs = validateDoc(doc); if (errs.length) throw new Error('Not saved: ' + errs[0]);
     const dir = doc.kind === 'template' ? 'templates' : 'lists';
     const name = e ? e.name : fileNameFor(doc);
     await this.adapter.write(dir, name, JSON.stringify(doc, null, 2));
-    this.loaded.set(doc.id, doc.modifiedAt);
+    this.loaded.set(doc.id, doc.modifiedAt); this.base.set(doc.id, JSON.stringify(doc)); (this.mine.get(doc.id) || this.mine.set(doc.id, new Set()).get(doc.id)).add(doc.modifiedAt);
     this.index.set(doc.id, { id: doc.id, dir, name, kind: doc.kind, listType: doc.listType, title: doc.name, description: doc.description || '',
       modifiedAt: doc.modifiedAt, count: doc.categories.reduce((n, c) => n + c.items.length, 0), newer: false, share: e ? e.share : null });
     return this.index.get(doc.id);
@@ -877,7 +940,7 @@ function mut(fn) { if (A.readOnly) return toast('This list was made by a newer v
 function queueSave() { clearTimeout(A.saveT); A.saveT = setTimeout(() => A.flush(), 250); }
 A.flush = () => { clearTimeout(A.saveT); A.saveT = null; A.saving = A.saving.then(async () => {
   if (!A.doc || A.conflict) return;
-  try { await A.store.save(A.doc); } catch (e) { if (e.code === 'CONFLICT') { A.conflict = true; render(); } else if (e.code === 'AUTH') { A.needPerm = true; render(); toast('Your changes are not saved yet. Sign in to save them.', 5000); } else toast(e.message, 4000); }
+  try { await A.store.save(A.doc); if (A.store.merged) { A.store.merged = false; render(); } } catch (e) { if (e.code === 'CONFLICT') { A.conflict = true; render(); } else if (e.code === 'AUTH') { A.needPerm = true; render(); toast('Your changes are not saved yet. Sign in to save them.', 5000); } else toast(e.message, 4000); }
 }); return A.saving; };
 
 // ---------- helpers ----------
