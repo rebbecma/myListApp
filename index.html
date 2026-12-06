@@ -94,6 +94,8 @@ label.f{display:block;margin:12px 0 4px;color:var(--muted);font-size:13px}
 }
 @media print{#printArea .phead{display:flex;justify-content:space-between;align-items:baseline;gap:12pt;margin-bottom:4pt}#printArea .phead h1{margin:0}#printArea .pfilt{font-size:9pt;text-align:right}}
 
+#savestat{position:fixed;left:12px;bottom:12px;z-index:60;padding:5px 10px;border-radius:14px;font-size:12px;background:var(--card,#fff);color:var(--muted,#666);box-shadow:0 1px 4px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s}#savestat.on{opacity:1}#savestat.saving{color:#8a6100}#savestat.error{color:#b00020;background:#fdecea}#savestat.saved{color:#1b6e2c}
+
 </style>
 </head><body>
 <div id="app"></div><div id="sheetRoot"></div><div id="toast"></div>
@@ -939,11 +941,41 @@ const rescan = async () => { await A.store.scan(); render(); };
 
 // ---------- saving ----------
 function mut(fn) { if (A.readOnly) return toast('This list was made by a newer version of the app, so it is read only.'); try { fn(); } catch (e) { toast(e.message); return false; } render(); queueSave(); return true; }
-function queueSave() { clearTimeout(A.saveT); A.saveT = setTimeout(() => A.flush(), 250); }
-A.flush = () => { clearTimeout(A.saveT); A.saveT = null; A.saving = A.saving.then(async () => {
-  if (!A.doc || A.conflict) return;
-  try { await A.store.save(A.doc); if (A.store.merged) { A.store.merged = false; render(); } } catch (e) { if (e.code === 'CONFLICT') { A.conflict = true; render(); } else if (e.code === 'AUTH') { A.needPerm = true; render(); toast('Your changes are not saved yet. Sign in to save them.', 5000); } else toast(e.message, 4000); }
+// Save status pill (outside #app so renders never wipe it) and a local draft so a refresh cannot lose unsaved taps.
+const statEl = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'savestat' }));
+let statT = null;
+function setStat(kind) {
+  clearTimeout(statT); const t = { saving: 'Saving…', saved: 'Saved', error: 'Not saved yet. Keep this page open.' }[kind];
+  statEl.className = kind ? 'on ' + kind : ''; statEl.textContent = t || '';
+  if (kind === 'saved') statT = setTimeout(() => { statEl.className = ''; }, 1600);
+}
+const draftKey = id => 'draft:' + id;
+function saveDraft() { try { if (A.doc && A.store) localStorage.setItem(draftKey(A.doc.id), JSON.stringify({ base: A.store.base.get(A.doc.id), doc: JSON.stringify(A.doc) })); } catch {} }
+function clearDraft() { try { if (A.doc) localStorage.removeItem(draftKey(A.doc.id)); } catch {} }
+function recoverDraft(id, doc) {   // after a refresh: put edits that never finished saving back on top of what is on disk
+  try {
+    const raw = localStorage.getItem(draftKey(id)); if (!raw) return doc; const d = JSON.parse(raw); localStorage.removeItem(draftKey(id));
+    if (!d.base || !d.doc) return doc; const merged = M.mergeDocs(JSON.parse(d.base), JSON.parse(d.doc), doc);
+    if (!merged || JSON.stringify({ ...merged, modifiedAt: 0 }) === JSON.stringify({ ...doc, modifiedAt: 0 })) return doc;
+    A.recovered = true; return merged;
+  } catch { return doc; }
+}
+function queueSave() { clearTimeout(A.saveT); A.saveT = setTimeout(() => A.flush(), 250); setStat('saving'); saveDraft(); }
+A.pending = 0; A.saveFailed = false; A.recoverDraft = recoverDraft;
+A.flush = () => { clearTimeout(A.saveT); A.saveT = null; A.pending++; A.saving = A.saving.then(async () => {
+  let ok = false;
+  try {
+    if (!A.doc || A.conflict) return;
+    try { await A.store.save(A.doc); ok = true; if (A.store.merged) { A.store.merged = false; render(); } }
+    catch (e) { if (e.code === 'CONFLICT') { A.conflict = true; render(); } else if (e.code === 'AUTH') { A.needPerm = true; render(); toast('Your changes are not saved yet. Sign in to save them.', 5000); } else toast(e.message, 4000); }
+  } finally {
+    A.pending--; A.saveFailed = !ok && !!A.doc;
+    if (A.pending === 0 && !A.saveT) { if (ok) { clearDraft(); if (/saving|error/.test(statEl.className)) setStat('saved'); } else if (A.doc) setStat('error'); else setStat(''); }
+  }
 }); return A.saving; };
+window.addEventListener('beforeunload', e => { if (A.saveT || A.pending > 0 || A.saveFailed) { e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && (A.saveT || A.saveFailed)) A.flush(); });
+window.addEventListener('pagehide', () => { if (A.saveT) A.flush(); });
 
 // ---------- helpers ----------
 const fmtDate = s => { if (!s) return ''; const d = M.dueAtDate(s.length === 10 ? s : s); const o = { month: 'short', day: 'numeric' }; if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric'; return d.toLocaleDateString(undefined, o) + (s.length > 10 ? ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : ''); };
@@ -1136,7 +1168,7 @@ function itemHtml(it, canReorder, num) {
 
 // ---------- open / close lists ----------
 async function openList(id) {
-  try { const { doc, readOnly } = await A.store.open(id); A.doc = doc; A.readOnly = readOnly; A.filter = F.emptyFilter(doc); A.reorder = false; A.bulk = null; A.fsig = null; A.page = 0; A.conflict = false; A.addTags.clear(); A.view = 'list'; history.pushState({ l: id }, ''); render(); window.scrollTo(0, 0); hintOnce('item', 'Hold an item or section to edit it'); }
+  try { const r = await A.store.open(id); const doc = recoverDraft(id, r.doc), readOnly = r.readOnly; A.doc = doc; A.readOnly = readOnly; A.filter = F.emptyFilter(doc); A.reorder = false; A.bulk = null; A.fsig = null; A.page = 0; A.conflict = false; A.addTags.clear(); A.view = 'list'; history.pushState({ l: id }, ''); render(); window.scrollTo(0, 0); hintOnce('item', 'Hold an item or section to edit it'); if (A.recovered) { A.recovered = false; toast('Recovered edits that had not finished saving', 4000); queueSave(); } }
   catch (e) { toast('Could not open that list: ' + e.message, 4000); }
 }
 async function goHome() { await A.flush(); A.doc = null; A.view = 'home'; await A.store.scan(); render(); }
